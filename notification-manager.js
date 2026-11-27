@@ -183,8 +183,14 @@ class NotificationManager {
             }
           });
           
+          // Abort the request on timeout and clear the timer on success, so a
+          // hung connection is not left open and no stray timer outlives it.
+          let timeoutId;
           const timeoutPromise = new Promise((_, reject) => {
-            setTimeout(() => reject(new Error('Fetch timed out')), 15000);
+            timeoutId = setTimeout(() => {
+              try { request.abort(); } catch (e) { /* already finished */ }
+              reject(new Error('Fetch timed out'));
+            }, 15000);
           });
           
           const fetchPromise = new Promise((resolveFetch, rejectFetch) => {
@@ -217,8 +223,11 @@ class NotificationManager {
             request.end();
           });
           
-          const result = await Promise.race([fetchPromise, timeoutPromise]);
-          return result;
+          try {
+            return await Promise.race([fetchPromise, timeoutPromise]);
+          } finally {
+            clearTimeout(timeoutId);
+          }
         } catch (error) {
           if (retryCount < maxRetries) {
             retryCount++;
@@ -257,8 +266,14 @@ class NotificationManager {
             }
           });
           
+          // Abort the request on timeout and clear the timer on success, so a
+          // hung connection is not left open and no stray timer outlives it.
+          let timeoutId;
           const timeoutPromise = new Promise((_, reject) => {
-            setTimeout(() => reject(new Error('Content fetch timed out')), 15000); // 15 second timeout
+            timeoutId = setTimeout(() => {
+              try { request.abort(); } catch (e) { /* already finished */ }
+              reject(new Error('Content fetch timed out'));
+            }, 15000); // 15 second timeout
           });
           
           const fetchPromise = new Promise((resolveFetch, rejectFetch) => {
@@ -286,8 +301,11 @@ class NotificationManager {
             request.end();
           });
           
-          const result = await Promise.race([fetchPromise, timeoutPromise]);
-          return result;
+          try {
+            return await Promise.race([fetchPromise, timeoutPromise]);
+          } finally {
+            clearTimeout(timeoutId);
+          }
         } catch (error) {
           if (retryCount < maxRetries) {
             retryCount++;
@@ -362,20 +380,9 @@ class NotificationManager {
   }
   
   setupNotificationWindowHandlers() {
-    ipcMain.once('close-notification', () => {
-      this.closeNotificationWindow();
-    });
-    
-    ipcMain.once('mark-notification-read', (event, id) => {
-      this.markAsRead(id);
-      this.closeNotificationWindow();
-    });
-    
-    ipcMain.once('open-external-link', (event, url) => {
-      require('electron').shell.openExternal(url).catch(err => {
-        console.error('Failed to open external link:', err);
-      });
-    });
+    // The close / mark-read / open-link IPC messages are handled once, globally,
+    // in main.js. Registering extra ipcMain.once listeners here every time a
+    // notification opened piled up stale listeners and opened links twice.
   }
 
   closeNotificationWindow() {

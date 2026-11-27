@@ -134,13 +134,26 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
 
-    const observer = new MutationObserver(() => {
+    function runPageFixes() {
         if (isLabs) {
             removeNagScreens(labsSelectors);
         } else if (isMain) {
             removeNagScreens(mainSelectors);
             syncSidebarLinks();
         }
+    }
+
+    // While Perplexity streams an answer it mutates the DOM many times per
+    // second. Running every whole-document querySelectorAll on each mutation
+    // kept the page's main thread busy and made long threads sluggish. Coalesce
+    // bursts into at most one pass every 300 ms instead.
+    let fixesTimer = null;
+    const observer = new MutationObserver(() => {
+        if (fixesTimer !== null) return;
+        fixesTimer = setTimeout(() => {
+            fixesTimer = null;
+            runPageFixes();
+        }, 300);
     });
 
     observer.observe(document.body, { childList: true, subtree: true });
