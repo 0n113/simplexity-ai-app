@@ -101,7 +101,9 @@
       "category": "Utility",
       "synopsis": "Simplexity AI - Unofficial Perplexity AI Desktop App",
       "desktop": {
-        "StartupWMClass": "simplexity-ai-app"
+        "entry": {
+          "StartupWMClass": "simplexity-ai-app"
+        }
       },
       "artifactName": "${productName}-${version}.${ext}"
     },
