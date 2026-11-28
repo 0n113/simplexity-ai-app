@@ -1325,8 +1325,13 @@ ipcMain.on('remind-tomorrow-update', () => {
   }
 });
 
+// Updates come from this fork, not from inulute/simplexity-ai-app: an upstream
+// release would offer a build without the fork's stability fixes. The link
+// goes to the releases list because the fork may not have published one yet.
+const UPDATE_REPO = '0n113/simplexity-ai-app';
+
 ipcMain.on('download-update', () => {
-  const downloadUrl = 'https://github.com/inulute/simplexity-ai-app/releases/latest';
+  const downloadUrl = `https://github.com/${UPDATE_REPO}/releases`;
   
   shell.openExternal(downloadUrl);
   
@@ -1356,7 +1361,7 @@ function performUpdateCheck(currentVersion, retryCount) {
   const maxRetries = 3;
   
   const timestamp = Date.now();
-  const url = `https://raw.githubusercontent.com/inulute/simplexity-ai-app/main/package.json?_=${timestamp}`;
+  const url = `https://raw.githubusercontent.com/${UPDATE_REPO}/main/package.json?_=${timestamp}`;
   
   const request = net.request({
     url: url,
