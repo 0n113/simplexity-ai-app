@@ -825,8 +825,11 @@ function focusComposer() {
   `).catch(() => {});
 }
 
+// electron-store re-reads and re-parses config.json from disk on every get().
+// This is checked on every Enter keypress, so keep it in memory instead.
+let ctrlEnterToSend = settings.get('ctrlEnterToSend', false);
 function isCtrlEnterToSendEnabled() {
-  return settings.get('ctrlEnterToSend', false);
+  return ctrlEnterToSend;
 }
 
 // Accepts a tab id ('tab1' / 'tab2'), 'refresh', 'search:<query>', or a plain
@@ -1168,6 +1171,40 @@ function attachCrashRecovery(view, tabId) {
   });
 }
 
+// Perplexity's page keeps growing over a long session (the app often lives in
+// the tray for many hours). Now that the artificial heap cap is gone a tab can
+// no longer hit an early OOM, but it can still push the system into swap.
+// Every 10 minutes, reload any tab whose renderer has grown past the limit --
+// but only while the user cannot see it (other tab active, or window hidden or
+// minimised) and it is not mid-load, so nobody loses what they are looking at.
+// Both can be overridden from the environment for testing or tuning.
+const TAB_MEMORY_LIMIT_KB = (Number(process.env.SIMPLEXITY_TAB_MEMORY_LIMIT_MB) || 2048) * 1024;
+const MEMORY_CHECK_INTERVAL = (Number(process.env.SIMPLEXITY_MEMORY_CHECK_SECONDS) || 600) * 1000;
+
+function trimIdleTabs() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const windowVisible = mainWindow.isVisible() && !mainWindow.isMinimized();
+  const memoryByPid = new Map(
+    app.getAppMetrics().map((metric) => [metric.pid, metric.memory.workingSetSize])
+  );
+
+  for (const [tabId, view] of Object.entries(views)) {
+    const contents = view && view.webContents;
+    if (!contents || contents.isDestroyed() || contents.isLoading()) continue;
+    if (windowVisible && tabId === activeTabId) continue;
+
+    const usedKb = memoryByPid.get(contents.getOSProcessId());
+    if (usedKb && usedKb > TAB_MEMORY_LIMIT_KB) {
+      console.warn(`Tab ${tabId} uses ${Math.round(usedKb / 1024)} MB while hidden; reloading to free memory`);
+      loadInView(view, restoredTabUrl(tabId));
+    }
+  }
+}
+
+app.whenReady().then(() => {
+  setInterval(trimIdleTabs, MEMORY_CHECK_INTERVAL);
+});
+
 app.on('child-process-gone', (event, details) => {
   if (details.reason !== 'clean-exit') {
     console.error(`Child process gone: ${details.type} ${details.reason} (exit code ${details.exitCode})`);
@@ -1204,6 +1241,13 @@ function createTray() {
       if (trayIcon.isEmpty()) {
         trayIcon = source.resize({ width: 16, height: 16 });
       }
+    } else if (isLinux) {
+      // Handing the full 1058px PNG to the Linux tray cost ~240 MB of resident
+      // memory in the main process (measured: 444 MB vs 208 MB). Panels show
+      // the icon at 22-48px, so 64px stays sharp on HiDPI and is enough.
+      const source = nativeImage.createFromPath(iconPath);
+      const small = source.resize({ width: 64, height: 64, quality: 'best' });
+      if (!small.isEmpty()) trayIcon = small;
     }
 
     tray = new Tray(trayIcon);
@@ -1542,6 +1586,7 @@ ipcMain.on('set-settings', (event, data) => {
 
   if (data.ctrlEnterToSend !== undefined) {
     settings.set('ctrlEnterToSend', data.ctrlEnterToSend);
+    ctrlEnterToSend = data.ctrlEnterToSend === true;
   }
 
   reattachShortcuts();
