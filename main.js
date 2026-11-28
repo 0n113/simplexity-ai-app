@@ -1,9 +1,51 @@
-const { app, BrowserWindow, ipcMain, BrowserView, Menu, MenuItem, globalShortcut, Tray, nativeImage, shell, net, Notification, clipboard, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, WebContentsView, Menu, MenuItem, globalShortcut, Tray, nativeImage, shell, net, Notification, clipboard, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const Store = require('electron-store');
 const marked = require('marked');
 const windowStateKeeper = require('electron-window-state');
+
+// Take the single-instance lock before anything touches the profile. It used
+// to be requested inside whenReady(), after the settings store and the
+// Chromium switches were already set up, so a second launch briefly ran a
+// full second app against the same user-data directory.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+  process.exit(0);
+}
+
+// A stray exception in the main process must not take the whole app down
+// (or pop Electron's modal error dialog in front of it). Log and carry on.
+process.on('uncaughtException', (error) => {
+  console.error('Uncaught exception in main process:', error);
+});
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled promise rejection in main process:', reason);
+});
+
+function isHttpUrl(url) {
+  if (typeof url !== 'string') return false;
+  try {
+    const { protocol } = new URL(url);
+    return protocol === 'https:' || protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+function openExternalSafe(url) {
+  if (!isHttpUrl(url)) {
+    console.error('Refusing to open non-http(s) URL externally:', url);
+    return;
+  }
+  shell.openExternal(url).catch((err) => console.error('Failed to open external link:', err));
+}
+
+function sendToMainWindow(channel, ...args) {
+  if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
+    mainWindow.webContents.send(channel, ...args);
+  }
+}
 
 // Migrate settings from older app versions if this is a fresh install
 // Migration chain: perplexity-ai-app → simplexity-ai-app
@@ -455,21 +497,17 @@ function configureAppForBetterPerformance() {
   if (disableHardwareAcceleration) {
     app.disableHardwareAcceleration();
   }
-  
-  // Set chromium flags to reduce memory usage
-  app.commandLine.appendSwitch('js-flags', '--max-old-space-size=256');
-  app.commandLine.appendSwitch('disable-gpu-compositing');
-  app.commandLine.appendSwitch('disable-smooth-scrolling');
-  
-  // Optimize for low GPU memory
-  app.commandLine.appendSwitch('gpu-rasterization-msaa-sample-count', '0');
-  app.commandLine.appendSwitch('num-raster-threads', '1');
-  
-  app.commandLine.appendSwitch('enable-zero-copy'); 
-  app.commandLine.appendSwitch('enable-gpu-memory-buffer-compositor-resources');
-  app.commandLine.appendSwitch('enable-checker-imaging');
-  app.commandLine.appendSwitch('tile-width', '256');
-  app.commandLine.appendSwitch('tile-height', '256');
+
+  // Deliberately no Chromium tuning switches any more. The old set did harm:
+  //  - js-flags --max-old-space-size=256 capped every renderer's JS heap at
+  //    256 MB. A long Perplexity thread outgrows that, and V8 then aborts the
+  //    renderer with "JavaScript heap out of memory" -- the recurring crash.
+  //  - disable-gpu-compositing together with enable-zero-copy and
+  //    enable-gpu-memory-buffer-compositor-resources contradict each other and
+  //    are a known source of GPU-process crashes on Linux/Wayland.
+  //  - num-raster-threads=1, disable-smooth-scrolling, msaa=0 and custom tile
+  //    sizes made scrolling and rendering slower, not faster.
+  // Chromium's defaults are tuned per machine and are the stable choice.
 }
 
 function createWindow() {
@@ -563,18 +601,27 @@ function createWindow() {
 
   mainWindow.loadFile('index.html').catch(console.error);
 
+  let sidebarLoadedOnce = false;
   mainWindow.webContents.on('did-finish-load', () => {
+    notificationManager.updateBadge();
+
+    // After a sidebar renderer crash index.html reloads; keep the tabs that
+    // already exist instead of redoing the whole startup sequence.
+    if (sidebarLoadedOnce) {
+      switchView(views[activeTabId] ? activeTabId : DEFAULT_TAB_ID);
+      return;
+    }
+    sidebarLoadedOnce = true;
+
     if (!launchedHidden) {
       mainWindow.show();
     }
     registerShortcuts();
     loadDefaultAI();
     checkForUpdates();
-    
+
     notificationManager.checkForNotifications();
-    
-    notificationManager.updateBadge();
-    
+
     configureAutoStart(autoStartEnabled);
   });
 
@@ -645,11 +692,19 @@ function createWindow() {
     }
   });
   
+  mainWindow.webContents.on('render-process-gone', (event, details) => {
+    console.error('Sidebar renderer gone:', details.reason, details.exitCode);
+    if (details.reason !== 'clean-exit' && !app.isQuitting && !mainWindow.isDestroyed()) {
+      // index.html reloads, and its did-finish-load re-attaches the active view.
+      setTimeout(() => {
+        if (!mainWindow.isDestroyed()) mainWindow.webContents.reload();
+      }, 1000);
+    }
+  });
+
   notificationManager = new NotificationManager(mainWindow);
-  
+
   searchService = new SearchService(mainWindow, switchView);
-  
-  setInterval(() => cleanupUnusedResources(), 300000); // Every 5 minutes
 }
 
 app.on('before-quit', () => {
@@ -770,8 +825,11 @@ function focusComposer() {
   `).catch(() => {});
 }
 
+// electron-store re-reads and re-parses config.json from disk on every get().
+// This is checked on every Enter keypress, so keep it in memory instead.
+let ctrlEnterToSend = settings.get('ctrlEnterToSend', false);
 function isCtrlEnterToSendEnabled() {
-  return settings.get('ctrlEnterToSend', false);
+  return ctrlEnterToSend;
 }
 
 // Accepts a tab id ('tab1' / 'tab2'), 'refresh', 'search:<query>', or a plain
@@ -784,7 +842,7 @@ function switchView(target) {
     if (activeView) {
       const home = tabHome(activeTabId);
       console.log(`Refreshing ${activeTabId} to base URL: ${home}`);
-      activeView.webContents.loadURL(home);
+      loadInView(activeView, home);
     }
     return;
   }
@@ -809,8 +867,10 @@ function switchView(target) {
 
   const url = navigateTo || restoredTabUrl(tabId);
 
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+
   if (currentView) {
-    mainWindow.removeBrowserView(currentView);
+    mainWindow.contentView.removeChildView(currentView);
   }
 
   // No eviction here any more. `views` holds exactly the fixed set of tabs, so
@@ -819,53 +879,57 @@ function switchView(target) {
     currentView = views[tabId];
     activeTabId = tabId;
     if (navigateTo) {
-      currentView.webContents.loadURL(navigateTo);
+      loadInView(currentView, navigateTo);
     }
   } else {
-    currentView = new BrowserView({
+    // WebContentsView replaces the deprecated BrowserView API.
+    currentView = new WebContentsView({
       webPreferences: {
         contextIsolation: true,
         preload: path.join(__dirname, 'src', 'js', 'preload', 'preload_inject.js'),
         backgroundThrottling: true,
-        worldSafeExecuteJavaScript: true,
-        sandbox: false,
+        // The inject preload only needs ipcRenderer, which sandboxed preloads
+        // still get. The sandbox keeps a misbehaving page contained.
+        sandbox: true,
         spellcheck: true,
-        webgl: true,
         enableWebSQL: false,
-        // Memory optimization settings
-        disableBlinkFeatures: 'Accelerated2dCanvas',
-        enableBlinkFeatures: 'PaintHolding',
       },
     });
-    
-   
-    if (currentView.webContents.setBackgroundThrottling) {
-      currentView.webContents.setBackgroundThrottling(true);
-    }
-    
-   
-    if (currentView.webContents.session && currentView.webContents.session.webRequest) {
-      currentView.webContents.session.webRequest.onBeforeSendHeaders((details, callback) => {
-        callback({cancel: false, requestHeaders: details.requestHeaders});
-      });
-    }
-    
-    currentView.webContents.loadURL(url);
+    currentView.setBackgroundColor('#FFFFFF');
+
+    // The old no-op webRequest.onBeforeSendHeaders hook is gone: it passed
+    // every single network request through the main process for nothing.
+
+    loadInView(currentView, url);
     views[tabId] = currentView;
     activeTabId = tabId;
 
-    const trackedTabId = tabId;
-    const track = () => rememberTabUrl(trackedTabId, currentView.webContents.getURL());
-    currentView.webContents.on('did-navigate', track);
-    currentView.webContents.on('did-navigate-in-page', track);
+    // Context menu with spell check, copy link, and standard editing
+    const viewRef = currentView;
 
-    currentView.webContents.setWindowOpenHandler(({ url }) => {
-      shell.openExternal(url);
+    // Track the URL of *this* view. This used to read the global currentView,
+    // so a background tab finishing a navigation saved the other tab's URL.
+    // Writes are debounced: Perplexity updates the URL in-page constantly and
+    // every settings.set rewrites the whole config file synchronously.
+    const trackedTabId = tabId;
+    let trackTimer = null;
+    const track = () => {
+      clearTimeout(trackTimer);
+      trackTimer = setTimeout(() => {
+        if (!viewRef.webContents.isDestroyed()) {
+          rememberTabUrl(trackedTabId, viewRef.webContents.getURL());
+        }
+      }, 2000);
+    };
+    viewRef.webContents.on('did-navigate', track);
+    viewRef.webContents.on('did-navigate-in-page', track);
+
+    viewRef.webContents.setWindowOpenHandler(({ url }) => {
+      openExternalSafe(url);
       return { action: 'deny' };
     });
 
-    // Context menu with spell check, copy link, and standard editing
-    const viewRef = currentView;
+    attachCrashRecovery(viewRef, trackedTabId);
     viewRef.webContents.on('context-menu', (event, params) => {
       const menuItems = [];
 
@@ -921,12 +985,10 @@ function switchView(target) {
 
     // Forward find-in-page results to the main window renderer
     viewRef.webContents.on('found-in-page', (event, result) => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('find-result', {
-          activeMatchOrdinal: result.activeMatchOrdinal,
-          matches: result.matches
-        });
-      }
+      sendToMainWindow('find-result', {
+        activeMatchOrdinal: result.activeMatchOrdinal,
+        matches: result.matches
+      });
     });
 
     // Intercept keyboard shortcuts at the BrowserView level before the website can handle them
@@ -1022,11 +1084,11 @@ function switchView(target) {
       }
     });
 
-    currentView.webContents.on('did-finish-load', () => {
+    viewRef.webContents.on('did-finish-load', () => {
       // The page owns focus from here; without this the sidebar keeps it.
-      if (views[activeTabId] === currentView) setTimeout(focusComposer, 150);
+      if (views[activeTabId] === viewRef) setTimeout(focusComposer, 150);
 
-      currentView.webContents.executeJavaScript(`
+      viewRef.webContents.executeJavaScript(`
         (function removeNagScreens() {
           const nagScreenSelectors = [
             'div.max-w-\\\\[400px\\\\].rounded-xl',
@@ -1042,38 +1104,112 @@ function switchView(target) {
           style.textContent = 'img { will-change: auto !important; } .will-change-transform { will-change: auto !important; }';
           document.head.appendChild(style);
         })();
-      `);
+      `).catch(() => {});
 
     });
 
-    currentView.webContents.on('did-start-loading', () => {
-      mainWindow.webContents.send('page-loading', true);
+    viewRef.webContents.on('did-start-loading', () => {
+      if (views[activeTabId] === viewRef) sendToMainWindow('page-loading', true);
     });
-    
-    currentView.webContents.on('did-stop-loading', () => {
-      mainWindow.webContents.send('page-loading', false);
+
+    viewRef.webContents.on('did-stop-loading', () => {
+      if (views[activeTabId] === viewRef) sendToMainWindow('page-loading', false);
     });
   }
 
-  mainWindow.addBrowserView(currentView);
+  mainWindow.contentView.addChildView(currentView);
   adjustViewBounds();
   // Switching tabs should hand the caret to the page you switched to. A new
   // view has not loaded yet, so did-finish-load covers that case instead.
   if (!currentView.webContents.isLoading()) setTimeout(focusComposer, 50);
 }
 
-function cleanupUnusedResources() {
-  if (global.gc) {
-    global.gc();
-  }
-
-  // This used to destroy every view that was not the current one, gated on a
-  // `lastAccessTime` property that nothing ever assigned -- so the condition
-  // was always true and any backgrounded view was torn down on the next sweep.
-  // `views` now holds exactly the persistent tabs, whose whole purpose is to
-  // keep their state while backgrounded, so there is nothing here to reclaim.
-  // Idle cost is already bounded by backgroundThrottling on each view.
+// loadURL rejects on every aborted navigation (redirects, a newer loadURL, a
+// user clicking away). Unhandled, each of those became a rejected promise.
+function loadInView(view, url) {
+  if (!view || view.webContents.isDestroyed()) return;
+  view.webContents.loadURL(url).catch((err) => {
+    if (err && err.code !== 'ERR_ABORTED') {
+      console.error(`Failed to load ${url}:`, err.message || err);
+    }
+  });
 }
+
+// A crashed or killed page used to leave a blank, dead tab until the app was
+// restarted. Reload it instead, but back off if it keeps dying so a page that
+// crashes on load cannot spin in a tight reload loop.
+function attachCrashRecovery(view, tabId) {
+  const crashTimes = [];
+
+  view.webContents.on('render-process-gone', (event, details) => {
+    console.error(`Tab ${tabId} renderer gone: ${details.reason} (exit code ${details.exitCode})`);
+    if (details.reason === 'clean-exit' || app.isQuitting) return;
+
+    const now = Date.now();
+    crashTimes.push(now);
+    while (crashTimes.length && now - crashTimes[0] > 5 * 60 * 1000) crashTimes.shift();
+
+    if (crashTimes.length > 3) {
+      console.error(`Tab ${tabId} crashed ${crashTimes.length} times in 5 minutes; not reloading automatically.`);
+      sendToMainWindow('page-loading', false);
+      return;
+    }
+
+    const delay = 1000 * crashTimes.length;
+    setTimeout(() => {
+      if (view.webContents.isDestroyed()) return;
+      // Reload the last good URL rather than whatever was mid-flight.
+      loadInView(view, restoredTabUrl(tabId));
+    }, delay);
+  });
+
+  view.webContents.on('unresponsive', () => {
+    console.warn(`Tab ${tabId} became unresponsive`);
+  });
+  view.webContents.on('responsive', () => {
+    console.warn(`Tab ${tabId} is responsive again`);
+  });
+}
+
+// Perplexity's page keeps growing over a long session (the app often lives in
+// the tray for many hours). Now that the artificial heap cap is gone a tab can
+// no longer hit an early OOM, but it can still push the system into swap.
+// Every 10 minutes, reload any tab whose renderer has grown past the limit --
+// but only while the user cannot see it (other tab active, or window hidden or
+// minimised) and it is not mid-load, so nobody loses what they are looking at.
+// Both can be overridden from the environment for testing or tuning.
+const TAB_MEMORY_LIMIT_KB = (Number(process.env.SIMPLEXITY_TAB_MEMORY_LIMIT_MB) || 2048) * 1024;
+const MEMORY_CHECK_INTERVAL = (Number(process.env.SIMPLEXITY_MEMORY_CHECK_SECONDS) || 600) * 1000;
+
+function trimIdleTabs() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const windowVisible = mainWindow.isVisible() && !mainWindow.isMinimized();
+  const memoryByPid = new Map(
+    app.getAppMetrics().map((metric) => [metric.pid, metric.memory.workingSetSize])
+  );
+
+  for (const [tabId, view] of Object.entries(views)) {
+    const contents = view && view.webContents;
+    if (!contents || contents.isDestroyed() || contents.isLoading()) continue;
+    if (windowVisible && tabId === activeTabId) continue;
+
+    const usedKb = memoryByPid.get(contents.getOSProcessId());
+    if (usedKb && usedKb > TAB_MEMORY_LIMIT_KB) {
+      console.warn(`Tab ${tabId} uses ${Math.round(usedKb / 1024)} MB while hidden; reloading to free memory`);
+      loadInView(view, restoredTabUrl(tabId));
+    }
+  }
+}
+
+app.whenReady().then(() => {
+  setInterval(trimIdleTabs, MEMORY_CHECK_INTERVAL);
+});
+
+app.on('child-process-gone', (event, details) => {
+  if (details.reason !== 'clean-exit') {
+    console.error(`Child process gone: ${details.type} ${details.reason} (exit code ${details.exitCode})`);
+  }
+});
 
 function createTray() {
   let iconPath;
@@ -1105,6 +1241,13 @@ function createTray() {
       if (trayIcon.isEmpty()) {
         trayIcon = source.resize({ width: 16, height: 16 });
       }
+    } else if (isLinux) {
+      // Handing the full 1058px PNG to the Linux tray cost ~240 MB of resident
+      // memory in the main process (measured: 444 MB vs 208 MB). Panels show
+      // the icon at 22-48px, so 64px stays sharp on HiDPI and is enough.
+      const source = nativeImage.createFromPath(iconPath);
+      const small = source.resize({ width: 64, height: 64, quality: 'best' });
+      if (!small.isEmpty()) trayIcon = small;
     }
 
     tray = new Tray(trayIcon);
@@ -1443,6 +1586,7 @@ ipcMain.on('set-settings', (event, data) => {
 
   if (data.ctrlEnterToSend !== undefined) {
     settings.set('ctrlEnterToSend', data.ctrlEnterToSend);
+    ctrlEnterToSend = data.ctrlEnterToSend === true;
   }
 
   reattachShortcuts();
@@ -1487,18 +1631,11 @@ ipcMain.handle('get-autostart-status', () => {
 ipcMain.handle('get-app-version', () => app.getVersion());
 
 ipcMain.on('open-external', (event, url) => {
-  shell.openExternal(url);
+  openExternalSafe(url);
 });
 
-
 ipcMain.on('open-external-link', (event, url) => {
-  if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
-    shell.openExternal(url).catch(err => {
-      console.error('Failed to open external link:', err);
-    });
-  } else {
-    console.error('Invalid URL format:', url);
-  }
+  openExternalSafe(url);
 });
 
 ipcMain.on('close-update-window', () => {
@@ -1541,6 +1678,12 @@ ipcMain.on('close-prefix-search', () => {
 
 ipcMain.on('mark-notification-read', (event, id) => {
   notificationManager.markAsRead(id);
+  // Marking read from the pop-up also dismisses it (this used to be done by
+  // a per-window ipcMain.once listener in notification-manager.js).
+  const popup = notificationManager.notificationWindow;
+  if (popup && !popup.isDestroyed() && event.sender === popup.webContents) {
+    notificationManager.closeNotificationWindow();
+  }
 });
 
 ipcMain.on('delete-notification', (event, id) => {
@@ -1663,52 +1806,33 @@ function openSettingsWindow() {
   });
 }
 
-ipcMain.on('close-settings', () => {
-  if (settingsWindow) {
-    settingsWindow.hide();
-    
-    reattachShortcuts();
-    
-    // Close the window after a short delay
-    setTimeout(() => {
-      if (settingsWindow) {
-        settingsWindow.close();
-        settingsWindow = null;
-      }
-    }, 100);
-  }
-});
+// (A second, conflicting 'close-settings' handler used to live here; the one
+// above is the only one now.)
 
 configureAppForBetterPerformance();
 
 app.whenReady().then(() => {
   lastUpdateCheck = settings.get('lastUpdateCheck', 0);
-  
-  if (!app.requestSingleInstanceLock()) {
-    app.quit();
-  } else {
-    const searchInfo = processCommandLineArgs(process.argv);
-    
-    createWindow();
-    createTray();
-    
-    startLayoutChecks();
-    
-    if (searchInfo) {
-      setTimeout(() => {
-        switchView(searchInfo.searchUrl);
-      }, 500);
-    }
 
-    app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) {
-        createWindow();
-      } else {
-        mainWindow.show();
-        setTimeout(() => adjustViewBounds(), 100);
-      }
-    });
+  const searchInfo = processCommandLineArgs(process.argv);
+
+  createWindow();
+  createTray();
+
+  startLayoutChecks();
+
+  if (searchInfo) {
+    setTimeout(() => {
+      switchView(searchInfo.searchUrl);
+    }, 500);
   }
+
+  app.on('activate', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.show();
+      setTimeout(() => adjustViewBounds(), 100);
+    }
+  });
 });
 
 app.on('will-quit', () => {
