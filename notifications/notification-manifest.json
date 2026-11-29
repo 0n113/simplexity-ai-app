@@ -1,6 +1,13 @@
 {
   "notifications": [
     {
+      "id": "9",
+      "title": "SimplexityAI v5.3.0 \u2014 No more crashing tabs",
+      "filename": "notification-9.md",
+      "date": "2026-11-29",
+      "priority": "high"
+    },
+    {
       "id": "8",
       "title": "SimplexityAI v5.2.0 \u2014 Choose what appears in Perplexity's sidebar",
       "filename": "notification-8.md",
