@@ -141,6 +141,55 @@ let lastUpdateCheck = 0;
 let shortcutsRegistered = false;
 const UPDATE_CHECK_INTERVAL = 12 * 60 * 60 * 1000; // Check twice per day (every 12 hours)
 
+// app.setLoginItemSettings() is a no-op on Linux, so the Settings toggle never
+// did anything there. Use an XDG autostart entry instead.
+//
+// An entry that already exists and was not written by the app is left alone
+// when enabling: it may launch the app through a wrapper (for example a script
+// that adds command-line flags), and overwriting it would silently change how
+// the app starts. Disabling removes the entry either way, because that is what
+// the user asked for.
+const LINUX_AUTOSTART_MARKER = 'X-Simplexity-Managed=true';
+
+function linuxAutoStartPath() {
+  const configHome = process.env.XDG_CONFIG_HOME || path.join(app.getPath('home'), '.config');
+  return path.join(configHome, 'autostart', 'simplexity-ai-app.desktop');
+}
+
+function linuxLaunchCommand() {
+  // Inside an AppImage execPath points into a temporary mount that changes on
+  // every launch; APPIMAGE is the stable path of the file itself.
+  const target = process.env.APPIMAGE || process.execPath;
+  // Desktop-entry Exec quoting: escape for the quoted argument first, then
+  // apply the string-level backslash escape on top, and double any % so it is
+  // not read as a field code.
+  const quoted = target.replace(/(["`$\\])/g, '\\$1').replace(/\\/g, '\\\\').replace(/%/g, '%%');
+  return `"${quoted}" --hidden`;
+}
+
+function configureLinuxAutoStart(enable) {
+  const file = linuxAutoStartPath();
+  if (!enable) {
+    fs.rmSync(file, { force: true });
+    return;
+  }
+  if (fs.existsSync(file)) return;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, [
+    '[Desktop Entry]',
+    'Type=Application',
+    'Name=Simplexity AI',
+    'Comment=Start Simplexity AI in the system tray',
+    `Exec=${linuxLaunchCommand()}`,
+    'Icon=simplexity-ai-app',
+    'Terminal=false',
+    'X-GNOME-Autostart-enabled=true',
+    'X-KDE-autostart-after=panel',
+    LINUX_AUTOSTART_MARKER,
+    '',
+  ].join('\n'));
+}
+
 function configureAutoStart(enable) {
   try {
     if (isMac) {
@@ -156,11 +205,8 @@ function configureAutoStart(enable) {
         path: process.execPath,
         args: ['--hidden'] 
       });
-    } else {
-      // Linux implementation (depends on desktop environment)
-      app.setLoginItemSettings({
-        openAtLogin: enable
-      });
+    } else if (isLinux) {
+      configureLinuxAutoStart(enable);
     }
     
     // Save the setting

@@ -19,7 +19,7 @@ class NotificationManager {
 
     this.dismissedNotifications = this.store.get('dismissedNotifications', []);
     
-    this.repoOwner = 'inulute'; 
+    this.repoOwner = '0n113';
     this.repoName = 'simplexity-ai-app';
     this.repoBranch = 'main';
     
