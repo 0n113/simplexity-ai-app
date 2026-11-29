@@ -339,56 +339,104 @@ function ensureShortcutsFormat() {
 ensureShortcutsFormat();
 
 // Shortcuts come in two kinds. restoreApp, quickSearch and customPrefixSearch
-// exist to be pressed while another app has focus, so they stay registered for
-// as long as the app runs. The others act on the window itself and use plain
-// keys like Ctrl+1 that other apps need, so they are only held while the window
-// has focus. Previously every shortcut was dropped on blur/hide/minimize, which
-// meant restoreApp could never fire and the search hotkeys never worked from
-// the app whose text was selected.
+// exist to be pressed while another app has focus, so they are registered as
+// global shortcuts (on Wayland through the desktop's GlobalShortcuts portal).
+// The others act on the window itself and use plain keys like Ctrl+1 that other
+// apps need, so they are handled as ordinary key presses inside the window
+// (see handleWindowShortcut) and never registered globally. Toggling them on
+// every focus change used to re-register with the portal each time.
 const BACKGROUND_SHORTCUTS = new Set(['restoreApp', 'quickSearch', 'customPrefixSearch']);
-let foregroundShortcutKeys = [];
+
+const shortcutActions = {
+  perplexityAI: () => switchView('tab1'),
+  secondTab: () => switchView('tab2'),
+  sendToTray: () => mainWindow.hide(),
+  restoreApp: () => {
+    // Also bring the window forward when it is open but behind other windows.
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+    setTimeout(() => adjustViewBounds(), 100);
+  },
+  quickSearch: () => {
+    if (searchService) {
+      searchService.searchSelectedText();
+    }
+  },
+  customPrefixSearch: () => {
+    if (searchService) {
+      showPrefixSearchWindow();
+    }
+  }
+};
+
+function shortcutEntries() {
+  return Object.entries(shortcuts || {}).map(([name, data]) => ({
+    name,
+    key: typeof data === 'object' && data ? data.key : data,
+    enabled: typeof data === 'object' && data ? data.enabled === true : false,
+  })).filter((entry) => entry.enabled && entry.key && shortcutActions[entry.name]);
+}
 
 function registerShortcuts() {
   globalShortcut.unregisterAll();
-  foregroundShortcutKeys = [];
-
-  const shortcutActions = {
-    perplexityAI: () => switchView('tab1'),
-    secondTab: () => switchView('tab2'),
-    sendToTray: () => mainWindow.hide(),
-    restoreApp: () => {
-      if (mainWindow.isMinimized() || !mainWindow.isVisible()) {
-        mainWindow.show();
-        mainWindow.focus();
-        setTimeout(() => adjustViewBounds(), 100);
+  for (const entry of shortcutEntries()) {
+    if (!BACKGROUND_SHORTCUTS.has(entry.name)) continue;
+    try {
+      if (!globalShortcut.register(entry.key, shortcutActions[entry.name])) {
+        console.warn(`Shortcut ${entry.key} for ${entry.name} is taken by another app`);
       }
-    },
-    quickSearch: () => {
-      if (searchService) {
-        searchService.searchSelectedText();
-      }
-    },
-    customPrefixSearch: () => {
-      if (searchService) {
-        showPrefixSearchWindow();
-      }
-    }
-  };
-
-  for (const [key, shortcutData] of Object.entries(shortcuts)) {
-    const shortcutKey = typeof shortcutData === 'object' ? shortcutData.key : shortcutData;
-    const isEnabled = typeof shortcutData === 'object' ? shortcutData.enabled === true : false;
-
-    if (isEnabled && shortcutKey && shortcutActions[key]) {
-      try {
-        globalShortcut.register(shortcutKey, shortcutActions[key]);
-        if (!BACKGROUND_SHORTCUTS.has(key)) foregroundShortcutKeys.push(shortcutKey);
-      } catch (error) {
-        console.error(`Failed to register shortcut for ${key}:`, error);
-      }
+    } catch (error) {
+      console.error(`Failed to register shortcut for ${entry.name}:`, error);
     }
   }
   shortcutsRegistered = true;
+}
+
+// While Settings is open the user may be recording a new key combination;
+// a global shortcut firing in the middle of that would be confusing.
+function suspendGlobalShortcuts() {
+  globalShortcut.unregisterAll();
+  shortcutsRegistered = false;
+}
+
+// Does a before-input-event input match an Electron accelerator string such
+// as "Control+1" or "CommandOrControl+Shift+W"?
+function acceleratorMatches(accelerator, input) {
+  const parts = String(accelerator).split('+').map((part) => part.trim().toLowerCase());
+  const key = parts.pop();
+  const has = (...names) => names.some((name) => parts.includes(name));
+  const cmdOrCtrl = has('commandorcontrol', 'cmdorctrl');
+  const want = {
+    control: has('control', 'ctrl') || (cmdOrCtrl && !isMac),
+    meta: has('command', 'cmd', 'super', 'meta') || (cmdOrCtrl && isMac),
+    alt: has('alt', 'option', 'altgr'),
+    shift: has('shift'),
+  };
+  if (want.control !== input.control || want.meta !== input.meta
+      || want.alt !== input.alt || want.shift !== input.shift) {
+    return false;
+  }
+  // Shift changes input.key ("1" becomes "!"), so letters and digits are
+  // compared by physical key code instead.
+  if (/^[a-z]$/.test(key)) return input.code === `Key${key.toUpperCase()}`;
+  if (/^[0-9]$/.test(key)) return input.code === `Digit${key}` || input.code === `Numpad${key}`;
+  return String(input.key).toLowerCase() === key;
+}
+
+// Window-level shortcuts, checked from before-input-event of the sidebar and
+// of every tab. Returns true when the key press was used.
+function handleWindowShortcut(event, input) {
+  if (input.type !== 'keyDown' || input.isAutoRepeat) return false;
+  for (const entry of shortcutEntries()) {
+    if (BACKGROUND_SHORTCUTS.has(entry.name)) continue;
+    if (acceleratorMatches(entry.key, input)) {
+      event.preventDefault();
+      shortcutActions[entry.name]();
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -660,6 +708,9 @@ function createWindow() {
 
   mainWindow.loadFile('index.html').catch(console.error);
 
+  // Window shortcuts (Ctrl+1 and so on) also work while the sidebar has focus.
+  mainWindow.webContents.on('before-input-event', handleWindowShortcut);
+
   let sidebarLoadedOnce = false;
   mainWindow.webContents.on('did-finish-load', () => {
     notificationManager.updateBadge();
@@ -692,39 +743,18 @@ function createWindow() {
 
   mainWindow.on('focus', () => {
     setTimeout(() => adjustViewBounds(), 200);
-    if (!settingsWindow) {
-      reattachShortcuts();
-    }
   });
 
   mainWindow.on('restore', () => {
     setTimeout(() => adjustViewBounds(), 200);
-    if (!settingsWindow) {
-      reattachShortcuts();
-    }
   });
 
   mainWindow.on('show', () => {
     setTimeout(() => adjustViewBounds(), 200);
     startLayoutChecks();
-    if (!settingsWindow) {
-      reattachShortcuts();
-    }
     // Toggling the window from a hotkey is the case in #46: the app reappears
     // and the caret should be ready to type, not on the sidebar.
     if (!settingsWindow) setTimeout(focusComposer, 250);
-  });
-
-  mainWindow.on('blur', () => {
-    detachAllShortcuts();
-  });
-
-  mainWindow.on('minimize', () => {
-    detachAllShortcuts();
-  });
-
-  mainWindow.on('hide', () => {
-    detachAllShortcuts();
   });
 
   mainWindow.on('close', (event) => {
@@ -1085,6 +1115,7 @@ function switchView(target) {
     let sendingEnter = false;
     viewRef.webContents.on('before-input-event', (event, input) => {
       if (input.type !== 'keyDown') return;
+      if (handleWindowShortcut(event, input)) return;
 
       const key = input.key.toLowerCase();
 
@@ -1557,20 +1588,11 @@ function showUpdateWindow(latestVersion) {
   });
 }
 
-function detachAllShortcuts() {
-  if (shortcutsRegistered) {
-    for (const key of foregroundShortcutKeys) {
-      try { globalShortcut.unregister(key); } catch {}
-    }
-    foregroundShortcutKeys = [];
-    shortcutsRegistered = false;
-  }
-}
-
+// Called when Settings closes: register again if Settings suspended the
+// shortcuts or changed them. Each registration goes through the desktop portal
+// on Wayland, so it is skipped when nothing changed.
 function reattachShortcuts() {
-  if (!shortcutsRegistered) {
-    registerShortcuts();
-  }
+  if (!settingsWindow && !shortcutsRegistered) registerShortcuts();
 }
 
 app.on('second-instance', (event, commandLine, workingDirectory) => {
@@ -1608,11 +1630,13 @@ ipcMain.on('get-shortcuts', (event) => {
 ipcMain.on('set-shortcuts', (event, newShortcuts) => {
   shortcuts = newShortcuts;
   settings.set('shortcuts', shortcuts);
-  reattachShortcuts();
+  // Re-register right away unless Settings is open; closing it does that.
+  if (settingsWindow) shortcutsRegistered = false;
+  else registerShortcuts();
 });
 
 ipcMain.on('open-settings', () => {
-  detachAllShortcuts();
+  suspendGlobalShortcuts();
   openSettingsWindow();
 });
 

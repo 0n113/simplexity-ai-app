@@ -1,7 +1,8 @@
 {
   "name": "simplexity-ai-app",
   "productName": "SimplexityAI",
-  "version": "5.3.1",
+  "desktopName": "com.inulute.simplexityai.desktop",
+  "version": "5.3.2",
   "description": "SimplexityAI - Unofficial Perplexity AI Desktop App not affiliated with Perplexity AI",
   "main": "main.js",
   "scripts": {
@@ -100,12 +101,8 @@
       "icon": "assets/icons/png/favicon.png",
       "category": "Utility",
       "synopsis": "Simplexity AI - Unofficial Perplexity AI Desktop App",
-      "desktop": {
-        "entry": {
-          "StartupWMClass": "simplexity-ai-app"
-        }
-      },
-      "artifactName": "${productName}-${version}.${ext}"
+      "artifactName": "${productName}-${version}.${ext}",
+      "syncDesktopName": true
     },
     "appImage": {
       "license": "LICENSE",
