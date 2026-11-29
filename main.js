@@ -114,8 +114,9 @@ let currentView;
 // Both tabs use the default Electron session, so cookies and localStorage --
 // and therefore the Perplexity login -- are shared between them.
 const TABS = [
-  { id: 'tab1', label: 'AI Search', home: 'https://perplexity.ai' },
-  { id: 'tab2', label: 'Second Tab', home: 'https://perplexity.ai' }
+  // www. directly: the bare domain only redirects there, one extra round trip.
+  { id: 'tab1', label: 'AI Search', home: 'https://www.perplexity.ai/' },
+  { id: 'tab2', label: 'Second Tab', home: 'https://www.perplexity.ai/' }
 ];
 const DEFAULT_TAB_ID = TABS[0].id;
 const isTabId = (value) => TABS.some((tab) => tab.id === value);

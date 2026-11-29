@@ -23,6 +23,10 @@
 
 ---
 
+> [!NOTE]
+> **This is a fork of [inulute/simplexity-ai-app](https://github.com/inulute/simplexity-ai-app)** focused on stability and performance: no more crashing tabs, Electron 45, lower memory use, working autostart and global shortcuts on Linux (including Wayland).
+> Its builds are on **[this fork's releases page](https://github.com/0n113/simplexity-ai-app/releases)**; the download links further down point to the original project, whose builds do not contain these changes. Release notes are in [`release_notes/`](release_notes/).
+
 ## ⚠️ **IMPORTANT DISCLAIMER**
 
 > [!WARNING]
