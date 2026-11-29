@@ -45,7 +45,11 @@
       "!**/.{idea,git,cache,github,vscode}",
       "!**/{.DS_Store,.git,.gitignore,.npmignore}",
       "!**/{*.log,*.md}",
-      "!**/package-lock.json"
+      "!**/package-lock.json",
+      "!tools/**",
+      "!agents/**",
+      "!release-builds/**",
+      "!.claude/**"
     ],
     "protocols": [
       {
