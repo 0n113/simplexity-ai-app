@@ -1,5 +1,21 @@
 const { ipcRenderer } = require('electron');
 
+// Tell the main process whether a multi-line editor has focus, so the
+// "Ctrl+Enter to Send" option only changes Enter there. Sent only on change.
+let lastEditorFocus = null;
+function reportEditorFocus() {
+    const el = document.activeElement;
+    const focused = !!el && (el.tagName === 'TEXTAREA' || el.isContentEditable === true);
+    if (focused === lastEditorFocus) return;
+    lastEditorFocus = focused;
+    ipcRenderer.send('editor-focus-changed', focused);
+}
+window.addEventListener('focusin', reportEditorFocus, true);
+// activeElement is still the old element during focusout; check after it moves.
+window.addEventListener('focusout', () => setTimeout(reportEditorFocus, 0), true);
+// A new page starts with nothing focused; clear what the previous page reported.
+reportEditorFocus();
+
 window.addEventListener('DOMContentLoaded', () => {
     const isLabs = window.location.hostname.includes('labs.perplexity.ai');
     const isMain = window.location.hostname.includes('perplexity.ai') && !isLabs;

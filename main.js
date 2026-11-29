@@ -125,6 +125,7 @@ let views = {};
 let activeTabId = DEFAULT_TAB_ID;
 let findBarOpen = false;
 let tray = null;
+let trayContextMenu = null;
 let settingsWindow = null;
 let updateWindow = null;
 let notificationManager;
@@ -337,8 +338,19 @@ function ensureShortcutsFormat() {
 
 ensureShortcutsFormat();
 
+// Shortcuts come in two kinds. restoreApp, quickSearch and customPrefixSearch
+// exist to be pressed while another app has focus, so they stay registered for
+// as long as the app runs. The others act on the window itself and use plain
+// keys like Ctrl+1 that other apps need, so they are only held while the window
+// has focus. Previously every shortcut was dropped on blur/hide/minimize, which
+// meant restoreApp could never fire and the search hotkeys never worked from
+// the app whose text was selected.
+const BACKGROUND_SHORTCUTS = new Set(['restoreApp', 'quickSearch', 'customPrefixSearch']);
+let foregroundShortcutKeys = [];
+
 function registerShortcuts() {
   globalShortcut.unregisterAll();
+  foregroundShortcutKeys = [];
 
   const shortcutActions = {
     perplexityAI: () => switchView('tab1'),
@@ -370,6 +382,7 @@ function registerShortcuts() {
     if (isEnabled && shortcutKey && shortcutActions[key]) {
       try {
         globalShortcut.register(shortcutKey, shortcutActions[key]);
+        if (!BACKGROUND_SHORTCUTS.has(key)) foregroundShortcutKeys.push(shortcutKey);
       } catch (error) {
         console.error(`Failed to register shortcut for ${key}:`, error);
       }
@@ -822,18 +835,32 @@ function isRestorableUrl(url) {
   }
 }
 
+// electron-store re-reads config.json from disk on every get(), and these are
+// read on every tab switch, so keep them in memory and only write on change.
+let storedTabUrls = settings.get('tabUrls', {});
+if (!storedTabUrls || typeof storedTabUrls !== 'object') storedTabUrls = {};
+let restoreLastSession = settings.get('restoreLastSession', true) === true;
+
+// The page each open tab is on right now, updated on every navigation without
+// the debounce that guards the disk write. Crash recovery and memory trimming
+// reload this, so they return to the thread the user was reading even when
+// "restore last session" is off or the last write is a moment behind.
+const liveTabUrls = {};
+
 function rememberTabUrl(tabId, url) {
   if (!isTabId(tabId) || !isRestorableUrl(url)) return;
-  const stored = settings.get('tabUrls', {});
-  if (stored[tabId] === url) return;
-  stored[tabId] = url;
-  settings.set('tabUrls', stored);
+  if (storedTabUrls[tabId] === url) return;
+  storedTabUrls = { ...storedTabUrls, [tabId]: url };
+  settings.set('tabUrls', storedTabUrls);
 }
 
 function restoredTabUrl(tabId) {
-  if (settings.get('restoreLastSession', true) !== true) return tabHome(tabId);
-  const stored = settings.get('tabUrls', {});
-  return isRestorableUrl(stored[tabId]) ? stored[tabId] : tabHome(tabId);
+  if (!restoreLastSession) return tabHome(tabId);
+  return isRestorableUrl(storedTabUrls[tabId]) ? storedTabUrls[tabId] : tabHome(tabId);
+}
+
+function recoveryTabUrl(tabId) {
+  return isRestorableUrl(liveTabUrls[tabId]) ? liveTabUrls[tabId] : restoredTabUrl(tabId);
 }
 
 // Issue #46: every focus() call in this file targets mainWindow, which is the
@@ -874,6 +901,18 @@ function focusComposer() {
 // electron-store re-reads and re-parses config.json from disk on every get().
 // This is checked on every Enter keypress, so keep it in memory instead.
 let ctrlEnterToSend = settings.get('ctrlEnterToSend', false);
+// Whether a multi-line editor (textarea or contenteditable) has focus in a
+// tab, keyed by webContents id. Set by preload_inject.js; used by the
+// Ctrl+Enter to Send handler so it never touches Enter anywhere else.
+const editorFocused = new Map();
+ipcMain.on('editor-focus-changed', (event, focused) => {
+  const id = event.sender.id;
+  if (!editorFocused.has(id)) {
+    event.sender.once('destroyed', () => editorFocused.delete(id));
+  }
+  editorFocused.set(id, focused === true);
+});
+
 function isCtrlEnterToSendEnabled() {
   return ctrlEnterToSend;
 }
@@ -911,8 +950,6 @@ function switchView(target) {
     tabId = DEFAULT_TAB_ID;
   }
 
-  const url = navigateTo || restoredTabUrl(tabId);
-
   if (!mainWindow || mainWindow.isDestroyed()) return;
 
   if (currentView) {
@@ -926,6 +963,10 @@ function switchView(target) {
     activeTabId = tabId;
     if (navigateTo) {
       loadInView(currentView, navigateTo);
+    } else if (currentView.webContents.isCrashed()) {
+      // Crash recovery gives up after repeated crashes; coming back to the
+      // tab is a clear sign the user wants it again, so try once more.
+      loadInView(currentView, recoveryTabUrl(tabId));
     }
   } else {
     // WebContentsView replaces the deprecated BrowserView API.
@@ -946,7 +987,7 @@ function switchView(target) {
     // The old no-op webRequest.onBeforeSendHeaders hook is gone: it passed
     // every single network request through the main process for nothing.
 
-    loadInView(currentView, url);
+    loadInView(currentView, navigateTo || restoredTabUrl(tabId));
     views[tabId] = currentView;
     activeTabId = tabId;
 
@@ -960,6 +1001,9 @@ function switchView(target) {
     const trackedTabId = tabId;
     let trackTimer = null;
     const track = () => {
+      if (!viewRef.webContents.isDestroyed()) {
+        liveTabUrls[trackedTabId] = viewRef.webContents.getURL();
+      }
       clearTimeout(trackTimer);
       trackTimer = setTimeout(() => {
         if (!viewRef.webContents.isDestroyed()) {
@@ -1044,43 +1088,29 @@ function switchView(target) {
 
       const key = input.key.toLowerCase();
 
-      // Ctrl+Enter to Send: block plain Enter in textarea, allow Ctrl+Enter
-      if (key === 'enter' && isCtrlEnterToSendEnabled() && !sendingEnter) {
+      // Ctrl+Enter to Send. Only applies while a multi-line editor has focus
+      // (reported by preload_inject.js) and no IME composition is running.
+      // It used to swallow every plain Enter and then insert a newline only
+      // into a <textarea>, so Enter did nothing in inputs, on buttons, in a
+      // contenteditable composer, or when committing CJK input.
+      if (key === 'enter' && isCtrlEnterToSendEnabled() && !sendingEnter
+          && !input.isComposing && editorFocused.get(viewRef.webContents.id) === true) {
         const mod = process.platform === 'darwin' ? input.meta : input.control;
+        if (input.shift) return; // Shift+Enter is already a newline
 
-        // Shift+Enter → allow default (newline)
-        if (input.shift) {
-          // let it through
-        }
-        // Ctrl/Cmd+Enter → submit by sending a clean Enter keypress
-        else if (mod) {
-          event.preventDefault();
-          // Send a raw Enter key without modifiers so Perplexity sees a normal Enter (submit)
-          sendingEnter = true;
-          viewRef.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
-          viewRef.webContents.sendInputEvent({ type: 'char', keyCode: '\r' });
-          viewRef.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
+        event.preventDefault();
+        // Synthetic events pass through this handler synchronously, so the
+        // flag keeps them from being intercepted again. Ctrl/Cmd+Enter is
+        // replayed as a plain Enter (submit); plain Enter as Shift+Enter
+        // (newline), which every Perplexity editor already understands.
+        const modifiers = mod ? [] : ['shift'];
+        sendingEnter = true;
+        try {
+          viewRef.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return', modifiers });
+          viewRef.webContents.sendInputEvent({ type: 'char', keyCode: '\r', modifiers });
+          viewRef.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Return', modifiers });
+        } finally {
           sendingEnter = false;
-        }
-        // Plain Enter → block and insert newline
-        else {
-          event.preventDefault();
-          viewRef.webContents.executeJavaScript(`
-            (function() {
-              const ta = document.activeElement;
-              if (ta && ta.tagName === 'TEXTAREA') {
-                const start = ta.selectionStart;
-                const end = ta.selectionEnd;
-                // Use native input setter to update React state
-                const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
-                  window.HTMLTextAreaElement.prototype, 'value'
-                ).set;
-                nativeInputValueSetter.call(ta, ta.value.substring(0, start) + '\\n' + ta.value.substring(end));
-                ta.selectionStart = ta.selectionEnd = start + 1;
-                ta.dispatchEvent(new Event('input', { bubbles: true }));
-              }
-            })();
-          `).catch(() => {});
         }
         return;
       }
@@ -1205,7 +1235,7 @@ function attachCrashRecovery(view, tabId) {
     setTimeout(() => {
       if (view.webContents.isDestroyed()) return;
       // Reload the last good URL rather than whatever was mid-flight.
-      loadInView(view, restoredTabUrl(tabId));
+      loadInView(view, recoveryTabUrl(tabId));
     }, delay);
   });
 
@@ -1242,7 +1272,7 @@ function trimIdleTabs() {
     const usedKb = memoryByPid.get(contents.getOSProcessId());
     if (usedKb && usedKb > TAB_MEMORY_LIMIT_KB) {
       console.warn(`Tab ${tabId} uses ${Math.round(usedKb / 1024)} MB while hidden; reloading to free memory`);
-      loadInView(view, restoredTabUrl(tabId));
+      loadInView(view, recoveryTabUrl(tabId));
     }
   }
 }
@@ -1320,6 +1350,7 @@ function createTray() {
       },
       { type: 'separator' },
       {
+        id: 'disable-hardware-acceleration',
         label: 'Disable Hardware Acceleration',
         type: 'checkbox',
         checked: settings.get('disableHardwareAcceleration', false),
@@ -1343,6 +1374,7 @@ function createTray() {
       }
     ]);
     
+    trayContextMenu = contextMenu;
     tray.setContextMenu(contextMenu);
     
     tray.on('click', () => {
@@ -1527,7 +1559,10 @@ function showUpdateWindow(latestVersion) {
 
 function detachAllShortcuts() {
   if (shortcutsRegistered) {
-    globalShortcut.unregisterAll();
+    for (const key of foregroundShortcutKeys) {
+      try { globalShortcut.unregister(key); } catch {}
+    }
+    foregroundShortcutKeys = [];
     shortcutsRegistered = false;
   }
 }
@@ -1616,6 +1651,14 @@ ipcMain.on('set-settings', (event, data) => {
   
   if (data.disableHardwareAcceleration !== undefined) {
     settings.set('disableHardwareAcceleration', data.disableHardwareAcceleration);
+    // The tray menu is built once; keep its checkbox in step with Settings.
+    const menu = tray && !tray.isDestroyed() ? trayContextMenu : null;
+    const item = menu && menu.getMenuItemById('disable-hardware-acceleration');
+    if (item && item.checked !== (data.disableHardwareAcceleration === true)) {
+      item.checked = data.disableHardwareAcceleration === true;
+      // Linux tray menus are copied when set, so hand over the updated one.
+      tray.setContextMenu(menu);
+    }
   }
   
   if (data.autoStartEnabled !== undefined) {
@@ -1624,6 +1667,7 @@ ipcMain.on('set-settings', (event, data) => {
 
   if (data.restoreLastSession !== undefined) {
     settings.set('restoreLastSession', data.restoreLastSession);
+    restoreLastSession = data.restoreLastSession === true;
   }
 
   if (Array.isArray(data.sidebarShortcuts)) {
@@ -1662,7 +1706,7 @@ ipcMain.on('get-settings', (event) => {
     disableHardwareAcceleration: settings.get('disableHardwareAcceleration', false),
     autoStartEnabled: autoStartEnabled,
     closeToTray: settings.get('closeToTray', true),
-    restoreLastSession: settings.get('restoreLastSession', true),
+    restoreLastSession: restoreLastSession,
     sidebarShortcuts: settings.get('sidebarShortcuts', []),
     defaultShortcuts,
     ctrlEnterToSend: settings.get('ctrlEnterToSend', false)

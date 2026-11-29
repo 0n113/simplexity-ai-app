@@ -1,7 +1,7 @@
 {
   "name": "simplexity-ai-app",
   "productName": "SimplexityAI",
-  "version": "5.3.0",
+  "version": "5.3.1",
   "description": "SimplexityAI - Unofficial Perplexity AI Desktop App not affiliated with Perplexity AI",
   "main": "main.js",
   "scripts": {
@@ -18,7 +18,7 @@
   "author": "inulute <inulute@users.noreply.github.com>",
   "license": "GPL-3.0-only",
   "dependencies": {
-    "dompurify": "^3.4.13",
+    "dompurify": "^3.5.0",
     "electron-store": "^7.0.3",
     "electron-window-state": "^5.0.3",
     "marked": "^15.0.11"

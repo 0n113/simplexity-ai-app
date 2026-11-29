@@ -356,23 +356,27 @@ class NotificationManager {
   
       this.setupNotificationWindowHandlers();
       
-      await this.notificationWindow.loadFile('notification.html');
-  
-      this.notificationWindow.once('ready-to-show', () => {
-        this.notificationWindow.webContents.send('notification-data', {
+      // Listen before loading: ready-to-show can fire before loadFile's
+      // promise settles, and a listener added afterwards would never run.
+      const notificationLoaded = this.notificationWindow.loadFile('notification.html');
+
+      const win = this.notificationWindow;
+      win.once('ready-to-show', () => {
+        if (win.isDestroyed()) return;
+        win.webContents.send('notification-data', {
           title: notification.title,
           content: htmlContent,
           id: notification.id
         });
-        
-        this.notificationWindow.show();
-        
-        this.notificationWindow.focus();
+        win.show();
+        win.focus();
       });
-  
-      this.notificationWindow.once('closed', () => {
-        this.notificationWindow = null;
+
+      win.once('closed', () => {
+        if (this.notificationWindow === win) this.notificationWindow = null;
       });
+
+      await notificationLoaded;
     } catch (error) {
       console.error('Error showing notification window:', error);
       this.closeNotificationWindow();
@@ -502,17 +506,23 @@ class NotificationManager {
       const htmlPath = path.join(__dirname, 'notification-panel.html');
       console.log('Loading notification panel from:', htmlPath);
       
-      await this.panelWindow.loadFile('notification-panel.html').catch(err => {
+      // Listen before loading: ready-to-show can fire before loadFile's
+      // promise settles, and a listener added afterwards would never run.
+      const panel = this.panelWindow;
+      panel.once('ready-to-show', () => {
+        if (panel.isDestroyed()) return;
+        panel.show();
+        panel.focus();
+      });
+
+      await panel.loadFile('notification-panel.html').catch(err => {
         console.error('Error loading notification panel:', err);
         throw err;
       });
 
-      this.panelWindow.webContents.send('notifications-list', this.notifications.items);
-
-      this.panelWindow.once('ready-to-show', () => {
-        this.panelWindow.show();
-        this.panelWindow.focus();
-      });
+      if (!panel.isDestroyed()) {
+        panel.webContents.send('notifications-list', this.notifications.items);
+      }
 
       this.panelClosedHandler = () => {
         this.panelWindow = null;
