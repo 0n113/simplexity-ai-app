@@ -514,10 +514,13 @@ function closeSettings() {
   window.electronAPI.closeSettings();
 }
 
+// The sidebar links used to carry inline onclick handlers as well as these
+// listeners, so every click sent its IPC message twice: two tab switches, two
+// refresh loads (the first aborted), settings opened and then refocused.
 function initNavigationButtons() {
   const perplexityAIButton = document.getElementById('tab1-button');
   const secondTabButton = document.getElementById('tab2-button');
-  const refreshButton = document.querySelector('.menu-item[onclick*="refresh"]');
+  const refreshButton = document.getElementById('refresh-button');
   
   if (perplexityAIButton) {
     perplexityAIButton.addEventListener('click', (event) => {
@@ -540,7 +543,7 @@ function initNavigationButtons() {
     });
   }
   
-  const settingsButton = document.querySelector('.menu-item[onclick*="openSettings"]');
+  const settingsButton = document.getElementById('settings-button');
   if (settingsButton) {
     settingsButton.addEventListener('click', (event) => {
       event.preventDefault();
