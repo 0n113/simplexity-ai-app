@@ -2,7 +2,7 @@
   "name": "simplexity-ai-app",
   "productName": "SimplexityAI",
   "desktopName": "com.inulute.simplexityai.desktop",
-  "version": "5.3.1",
+  "version": "5.3.2",
   "description": "SimplexityAI - Unofficial Perplexity AI Desktop App not affiliated with Perplexity AI",
   "main": "main.js",
   "scripts": {
