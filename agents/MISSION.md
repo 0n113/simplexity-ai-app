@@ -22,6 +22,7 @@ counts more than numbers in a dev instance.
 ## Priorities
 
 1. **P0: the incident.** Find out whether the app caused the black screen and the slow open (BACKLOG T-01, T-02). Reproduce before fixing. If the app is not the cause, prove it and say what is.
+1. **P0: macOS UI/UX, 100 %.** The app must look and behave like a native Mac app on macOS and fit the maintainer's macOS-style KDE desktop on Linux. Audit and target in `agents/design/MACOS_UX.md`, work items T-30 to T-37. The appearance foundation (T-30) also removes the white first-paint flash and belongs with T-01.
 2. **P1: safety net.** Tests and a PR check workflow (T-04, T-05) before larger refactors.
 3. **P1: startup and first-open time** (T-03), measured per RUNBOOK rules.
 4. **P2: remaining defects and robustness** (T-06 onwards).
