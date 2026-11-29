@@ -1,0 +1,75 @@
+{
+  "name": "simplexity-6.0.0",
+  "repository": "https://github.com/0n113/simplexity-ai-app",
+  "base_branch": "main",
+  "mission_file": "agents/MISSION.md",
+  "read_first": [
+    "agents/MISSION.md",
+    "agents/CONTEXT.md",
+    "agents/RUNBOOK.md",
+    "agents/BACKLOG.md",
+    "agents/ROLES.md",
+    "agents/RELEASE_CHECKLIST.md"
+  ],
+  "status_file": "agents/STATUS.md",
+  "defaults": {
+    "model": "claude-opus-5-5",
+    "effort": "high",
+    "thinking": { "type": "adaptive" }
+  },
+  "roles": {
+    "orchestrator": {
+      "count": 1,
+      "effort": "high",
+      "tools": ["read_repo", "github_issues_prs_read", "write_status_file", "assign_task", "ask_maintainer"],
+      "may_write_code": false
+    },
+    "investigator": {
+      "count": 1,
+      "effort": "xhigh",
+      "tools": ["read_repo", "shell_sandbox", "dev_instance", "github_read", "ask_maintainer"],
+      "may_write_code": false
+    },
+    "engineer": {
+      "count": 2,
+      "effort": "high",
+      "tools": ["read_repo", "edit_repo", "shell_sandbox", "dev_instance", "git_branch_push", "github_open_pr"],
+      "may_write_code": true
+    },
+    "reviewer": {
+      "count": 1,
+      "effort": "xhigh",
+      "tools": ["read_repo", "shell_sandbox", "dev_instance", "github_review_pr"],
+      "may_write_code": false,
+      "independence": "never reviews a PR it authored; receives the diff and the task, not the author's notes"
+    },
+    "qa": {
+      "count": 1,
+      "effort": "high",
+      "tools": ["read_repo", "edit_repo", "shell_sandbox", "dev_instance", "git_branch_push", "github_open_pr"],
+      "may_write_code": true
+    },
+    "release_manager": {
+      "count": 1,
+      "effort": "high",
+      "tools": ["read_repo", "edit_repo", "git_branch_push", "github_open_pr", "github_actions_read", "ask_maintainer"],
+      "may_write_code": true
+    }
+  },
+  "human_gates": [
+    "merge_to_main",
+    "push_tag",
+    "publish_or_delete_release",
+    "change_maintainer_machine",
+    "needs_logged_in_session_or_screen",
+    "new_feature_or_default_change",
+    "external_services_other_than_this_repo"
+  ],
+  "limits": {
+    "max_parallel_workers": 3,
+    "max_review_rounds": 3,
+    "one_backlog_item_per_pr": true
+  },
+  "priorities": ["T-01", "T-02", "T-04", "T-05", "T-03", "T-06", "T-07", "T-08", "T-09", "T-10", "T-11", "T-12", "T-13"],
+  "done_when": "every item in agents/RELEASE_CHECKLIST.md has evidence, or a human gate blocks progress"
+}
