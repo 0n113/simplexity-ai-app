@@ -1,7 +1,7 @@
 const { app, BrowserWindow, ipcMain, WebContentsView, Menu, MenuItem, globalShortcut, Tray, nativeImage, shell, net, Notification, clipboard, dialog, nativeTheme, systemPreferences } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const Store = require('electron-store');
+const { openSettingsStore } = require('./lib/settings-store');
 const marked = require('marked');
 const windowStateKeeper = require('electron-window-state');
 const { isHttpUrl, isRestorableUrl } = require('./lib/urls');
@@ -186,7 +186,7 @@ nativeTheme.on('updated', () => {
   }
 })();
 
-const settings = new Store();
+const settings = openSettingsStore(path.join(app.getPath('userData'), 'config.json'));
 const NotificationManager = require('./notification-manager');
 const SearchService = require('./search-service');
 
@@ -998,7 +998,7 @@ function adjustViewBounds() {
   }
 }
 
-// electron-store re-reads config.json from disk on every get(), and these are
+// The settings store used to re-read config.json from disk on every get() (electron-store); it is cached now, and these are
 // read on every tab switch, so keep them in memory and only write on change.
 let storedTabUrls = settings.get('tabUrls', {});
 if (!storedTabUrls || typeof storedTabUrls !== 'object') storedTabUrls = {};
@@ -1061,7 +1061,7 @@ function focusComposer() {
   `).catch(() => {});
 }
 
-// electron-store re-reads and re-parses config.json from disk on every get().
+// The settings store used to re-read config.json on every get() (electron-store); kept here as a plain variable.
 // This is checked on every Enter keypress, so keep it in memory instead.
 let ctrlEnterToSend = settings.get('ctrlEnterToSend', false);
 // Whether a multi-line editor (textarea or contenteditable) has focus in a
