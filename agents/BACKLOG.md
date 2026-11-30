@@ -7,7 +7,7 @@ reviewer may ask for more.
 ## P0: the reported incident
 
 ### T-01 Black screen on one monitor when opening the app
-See CONTEXT.md, "Open incident". Determine cause and fix or rule out the app.
+See CONTEXT.md, "Open incident". **Probably not the app**: a p16-setup deploy restarted plasmashell at the same moment (commit `15f5790`, 22:03:35). Confirm with the maintainer first; then rule the app in or out with the checks below, and fix the app's own white-background flash regardless (T-30).
 - Reproduce on the reference machine: login autostart (hidden), wait at least 30 min, open from the launcher. Write a script the maintainer can run that records the journal (`journalctl --user -f`), portal/StatusNotifier D-Bus traffic and timestamps around the open, and ask them to run it (human gate).
 - Investigate in particular: first `show()` of a window created with `show: false` long ago; the plasmashell restart one second after `second-instance`; tray/StatusNotifierItem re-registration; GPU process on hybrid Intel+NVIDIA with two monitors (which GPU renders, does `--disable-gpu-compositing` or a `backgroundColor` change anything); window state restore (`electron-window-state`) onto the other monitor or maximized.
 - Accept: a written root cause with evidence (logs, a reproduction that fails before and passes after), or proof that the app is not involved plus who is. If the app is involved, a fix verified by the maintainer on their screen.
