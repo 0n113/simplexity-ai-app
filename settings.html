@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Settings</title>
+  <title data-i18n="settings.title">Settings</title>
   <link rel="stylesheet" href="./src/css/theme.css">
   <link rel="stylesheet" href="./src/css/settings.css">
 </head>
@@ -11,33 +11,33 @@
 <body>
   <header class="toolbar titlebar-drag">
     <div class="traffic-lights" aria-hidden="false">
-      <button class="light close" id="close-light" aria-label="Close" tabindex="-1">
+      <button class="light close" id="close-light" data-i18n-aria-label="lights.close" tabindex="-1">
         <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3.5l5 5M8.5 3.5l-5 5"/></svg>
       </button>
       <span class="light disabled" aria-hidden="true"></span>
       <span class="light disabled" aria-hidden="true"></span>
     </div>
     <h1 id="pane-title">General</h1>
-    <nav class="panes" role="tablist" aria-label="Settings">
+    <nav class="panes" role="tablist" data-i18n-aria-label="settings.title">
       <button role="tab" class="pane-button" data-pane="general" aria-selected="true">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/></svg>
-        <span>General</span>
+        <span data-i18n="settings.general">General</span>
       </button>
       <button role="tab" class="pane-button" data-pane="perplexity" aria-selected="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
-        <span>Perplexity</span>
+        <span data-i18n="settings.perplexity">Perplexity</span>
       </button>
       <button role="tab" class="pane-button" data-pane="shortcuts" aria-selected="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.8" y="6" width="18.4" height="12" rx="2.2"/><path d="M6.5 10h1M10.5 10h1M14.5 10h1M8 14h8"/></svg>
-        <span>Shortcuts</span>
+        <span data-i18n="settings.shortcuts">Shortcuts</span>
       </button>
       <button role="tab" class="pane-button" data-pane="advanced" aria-selected="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
-        <span>Advanced</span>
+        <span data-i18n="settings.advanced">Advanced</span>
       </button>
       <button role="tab" class="pane-button" data-pane="about" aria-selected="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>
-        <span>About</span>
+        <span data-i18n="settings.about">About</span>
       </button>
     </nav>
   </header>
@@ -47,28 +47,28 @@
     <section class="pane" id="pane-general" role="tabpanel">
       <div class="group">
         <div class="row">
-          <label for="toggle-autostart">Open at login</label>
+          <label for="toggle-autostart" data-i18n="settings.openAtLogin">Open at login</label>
           <input type="checkbox" class="switch" id="toggle-autostart">
         </div>
         <div class="row">
           <div class="label-stack">
-            <label for="toggle-closeToTray">Keep running when the window is closed</label>
-            <p class="help">Simplexity stays in the menu bar / system tray and opens again from there.</p>
+            <label for="toggle-closeToTray" data-i18n="settings.keepRunning">Keep running when the window is closed</label>
+            <p class="help" data-i18n="settings.keepRunningHelp"></p>
           </div>
           <input type="checkbox" class="switch" id="toggle-closeToTray">
         </div>
         <div class="row">
-          <label for="toggle-restoreLastSession">Reopen where I left off</label>
+          <label for="toggle-restoreLastSession" data-i18n="settings.reopen">Reopen where I left off</label>
           <input type="checkbox" class="switch" id="toggle-restoreLastSession">
         </div>
       </div>
 
       <div class="group">
         <div class="row">
-          <label for="defaultAI">Start with</label>
+          <label for="defaultAI" data-i18n="settings.startWith">Start with</label>
           <select id="defaultAI" class="popup">
-            <option value="tab1">Search</option>
-            <option value="tab2">Second Tab</option>
+            <option value="tab1" data-i18n="settings.tabSearch">Search</option>
+            <option value="tab2" data-i18n="settings.tabSecond">Second Tab</option>
           </select>
         </div>
       </div>
@@ -79,14 +79,14 @@
       <div class="group">
         <div class="row">
           <div class="label-stack">
-            <label for="toggle-ctrlEnterToSend"><span class="send-key">⌘↩</span> sends, ↩ starts a new line</label>
-            <p class="help">Only while typing in Perplexity's message field.</p>
+            <label for="toggle-ctrlEnterToSend" id="send-key-label"></label>
+            <p class="help" data-i18n="settings.sendKeyHelp"></p>
           </div>
           <input type="checkbox" class="switch" id="toggle-ctrlEnterToSend">
         </div>
       </div>
 
-      <h2 class="group-title">Show in Perplexity's sidebar</h2>
+      <h2 class="group-title" data-i18n="settings.sidebarTitle"></h2>
       <div class="group" id="sidebarShortcuts">
         <label class="row check"><input type="checkbox" class="sidebar-shortcut" value="discover">Discover</label>
         <label class="row check"><input type="checkbox" class="sidebar-shortcut" value="finance">Finance</label>
@@ -95,19 +95,19 @@
         <label class="row check"><input type="checkbox" class="sidebar-shortcut" value="academic">Academic</label>
         <label class="row check"><input type="checkbox" class="sidebar-shortcut" value="patents">Patents</label>
       </div>
-      <p class="help below">These destinations normally sit behind Perplexity's menu. Leave all unticked to keep its sidebar unchanged.</p>
+      <p class="help below" data-i18n="settings.sidebarHelp"></p>
     </section>
 
     <!-- Shortcuts -->
     <section class="pane" id="pane-shortcuts" role="tabpanel" hidden>
-      <h2 class="group-title">In the app</h2>
+      <h2 class="group-title" data-i18n="settings.inApp"></h2>
       <div class="group" id="shortcuts-window"></div>
-      <h2 class="group-title">Anywhere, also when Simplexity is in the background</h2>
+      <h2 class="group-title" data-i18n="settings.anywhere"></h2>
       <div class="group" id="shortcuts-global"></div>
-      <p class="help below" id="shortcut-help">Click a shortcut and press the new keys. Esc cancels, ⌫ clears.</p>
+      <p class="help below" id="shortcut-help" data-i18n="settings.recorderHelp"></p>
       <p class="warning" id="shortcut-warning" role="alert"></p>
       <div class="actions">
-        <button type="button" class="push" id="restore-defaults">Restore Defaults</button>
+        <button type="button" class="push" id="restore-defaults" data-i18n="settings.restoreDefaults"></button>
       </div>
     </section>
 
@@ -116,15 +116,15 @@
       <div class="group">
         <div class="row" id="row-system-titlebar">
           <div class="label-stack">
-            <label for="toggle-useSystemTitleBar">Use the system title bar</label>
-            <p class="help">Shows the desktop's own window frame instead of Simplexity's. Takes effect after restarting the app.</p>
+            <label for="toggle-useSystemTitleBar" data-i18n="settings.systemTitleBar"></label>
+            <p class="help" data-i18n="settings.systemTitleBarHelp"></p>
           </div>
           <input type="checkbox" class="switch" id="toggle-useSystemTitleBar">
         </div>
         <div class="row">
           <div class="label-stack">
-            <label for="toggle-hardwareAcceleration">Use hardware acceleration</label>
-            <p class="help">Turn off only if pages draw incorrectly. Takes effect after restarting the app.</p>
+            <label for="toggle-hardwareAcceleration" data-i18n="settings.hardwareAcceleration"></label>
+            <p class="help" data-i18n="settings.hardwareAccelerationHelp"></p>
           </div>
           <input type="checkbox" class="switch" id="toggle-hardwareAcceleration">
         </div>
@@ -136,16 +136,17 @@
       <img src="./assets/icons/png/favicon.png" alt="" class="app-icon" width="96" height="96">
       <h2>Simplexity AI</h2>
       <p class="version" id="app-version"></p>
-      <p class="help">An unofficial desktop app for Perplexity. Not affiliated with Perplexity AI.</p>
+      <p class="help" data-i18n="settings.aboutText"></p>
       <div class="links">
-        <a href="https://github.com/0n113/simplexity-ai-app" class="link">Website</a>
-        <a href="https://github.com/0n113/simplexity-ai-app/releases" class="link">Release Notes</a>
-        <a href="https://donate.inulute.com" class="link">Support the original project</a>
+        <a href="https://github.com/0n113/simplexity-ai-app" class="link" data-i18n="settings.website">Website</a>
+        <a href="https://github.com/0n113/simplexity-ai-app/releases" class="link" data-i18n="menu.releaseNotes">Release Notes</a>
+        <a href="https://donate.inulute.com" class="link" data-i18n="menu.supportOriginal">Support the original project</a>
       </div>
       <p class="help small">Fork of inulute/simplexity-ai-app · GPL-3.0</p>
     </section>
   </main>
 
+  <script src="./src/js/renderer/i18n-apply.js"></script>
   <script src="./src/js/renderer/settings.js"></script>
 </body>
 </html>

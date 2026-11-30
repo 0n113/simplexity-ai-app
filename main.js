@@ -10,6 +10,20 @@ const { acceleratorMatches } = require('./lib/accelerator');
 const linuxAutostart = require('./lib/linux-autostart');
 const accent = require('./lib/accent');
 const shortcutFormat = require('./lib/shortcut-format');
+const i18n = require('./lib/i18n');
+
+// UI language: the first supported language in the system's preference list.
+let uiLanguage = null;
+let translate = null;
+function t(key, vars) {
+  if (!translate) {
+    const preferred = typeof app.getPreferredSystemLanguages === 'function'
+      ? app.getPreferredSystemLanguages() : [];
+    uiLanguage = i18n.pickLanguage([...preferred, app.getLocale()]);
+    translate = i18n.createTranslator(uiLanguage);
+  }
+  return translate(key, vars);
+}
 
 // Take the single-instance lock before anything touches the profile. It used
 // to be requested inside whenReady(), after the settings store and the
@@ -711,81 +725,82 @@ function buildAppMenu() {
     template.push({
       label: appName,
       submenu: [
-        { role: 'about', label: `About ${appName}` },
+        { role: 'about', label: t('menu.about') },
         { type: 'separator' },
-        { label: 'Settings…', accelerator: 'Cmd+,', click: () => openSettingsWindow() },
+        { label: t('menu.settings'), accelerator: 'Cmd+,', click: () => openSettingsWindow() },
         { type: 'separator' },
-        { role: 'services' },
+        { role: 'services', label: t('menu.services') },
         { type: 'separator' },
-        { role: 'hide', label: `Hide ${appName}` },
-        { role: 'hideOthers' },
-        { role: 'unhide' },
+        { role: 'hide', label: t('menu.hide') },
+        { role: 'hideOthers', label: t('menu.hideOthers') },
+        { role: 'unhide', label: t('menu.showAll') },
         { type: 'separator' },
-        { label: `Quit ${appName}`, accelerator: 'Cmd+Q', click: quitApp },
+        { label: t('menu.quitApp'), accelerator: 'Cmd+Q', click: quitApp },
       ],
     });
   }
   template.push(
     {
-      label: 'File',
+      label: t('menu.file'),
       submenu: [
-        { label: 'New Search', accelerator: 'CmdOrCtrl+N', click: newSearch },
+        { label: t('menu.newSearch'), accelerator: 'CmdOrCtrl+N', click: newSearch },
         { type: 'separator' },
-        { label: 'Close Window', accelerator: 'CmdOrCtrl+W', click: closeMainWindow },
+        { label: t('menu.closeWindow'), accelerator: 'CmdOrCtrl+W', click: closeMainWindow },
         ...(isMac ? [] : [
           { type: 'separator' },
-          { label: 'Settings…', accelerator: 'Ctrl+,', click: () => openSettingsWindow() },
+          { label: t('menu.settings'), accelerator: 'Ctrl+,', click: () => openSettingsWindow() },
           { type: 'separator' },
-          { label: 'Quit', accelerator: 'Ctrl+Q', click: quitApp },
+          { label: t('menu.quit'), accelerator: 'Ctrl+Q', click: quitApp },
         ]),
       ],
     },
     {
-      label: 'Edit',
+      label: t('menu.edit'),
       submenu: [
-        { role: 'undo' },
-        { role: 'redo' },
+        { role: 'undo', label: t('menu.undo') },
+        { role: 'redo', label: t('menu.redo') },
         { type: 'separator' },
-        { role: 'cut' },
-        { role: 'copy' },
-        { role: 'paste' },
-        ...(isMac ? [{ role: 'pasteAndMatchStyle' }] : []),
-        { role: 'selectAll' },
+        { role: 'cut', label: t('menu.cut') },
+        { role: 'copy', label: t('menu.copy') },
+        { role: 'paste', label: t('menu.paste') },
+        ...(isMac ? [{ role: 'pasteAndMatchStyle', label: t('menu.pasteMatch') }] : []),
+        { role: 'selectAll', label: t('menu.selectAll') },
         { type: 'separator' },
-        { label: 'Find…', accelerator: 'CmdOrCtrl+F', click: toggleFindBar },
+        { label: t('menu.find'), accelerator: 'CmdOrCtrl+F', click: toggleFindBar },
       ],
     },
     {
-      label: 'View',
+      label: t('menu.view'),
       submenu: [
-        { label: 'Reload Page', accelerator: 'CmdOrCtrl+R', click: () => switchView('refresh') },
+        { label: t('menu.reload'), accelerator: 'CmdOrCtrl+R', click: () => switchView('refresh') },
         { type: 'separator' },
-        { label: 'Actual Size', accelerator: 'CmdOrCtrl+0', click: () => zoomActiveView(0) },
-        { label: 'Zoom In', accelerator: 'CmdOrCtrl+=', click: () => zoomActiveView(0.5) },
-        { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: () => zoomActiveView(-0.5) },
+        { label: t('menu.actualSize'), accelerator: 'CmdOrCtrl+0', click: () => zoomActiveView(0) },
+        { label: t('menu.zoomIn'), accelerator: 'CmdOrCtrl+=', click: () => zoomActiveView(0.5) },
+        { label: t('menu.zoomOut'), accelerator: 'CmdOrCtrl+-', click: () => zoomActiveView(-0.5) },
         { type: 'separator' },
-        { role: 'togglefullscreen' },
+        { role: 'togglefullscreen', label: t('menu.fullScreen') },
       ],
     },
     {
-      label: 'Window',
+      label: t('menu.window'),
       submenu: [
-        { role: 'minimize' },
-        { role: 'zoom' },
+        { role: 'minimize', label: t('menu.minimize') },
+        { role: 'zoom', label: t('menu.zoom') },
         { type: 'separator' },
-        { label: 'Search', accelerator: 'CmdOrCtrl+1', click: () => switchView('tab1') },
-        { label: 'Second Tab', accelerator: 'CmdOrCtrl+2', click: () => switchView('tab2') },
-        ...(isMac ? [{ type: 'separator' }, { role: 'front' }] : []),
+        { label: t('menu.search'), accelerator: 'CmdOrCtrl+1', click: () => switchView('tab1') },
+        { label: t('menu.secondTab'), accelerator: 'CmdOrCtrl+2', click: () => switchView('tab2') },
+        ...(isMac ? [{ type: 'separator' }, { role: 'front', label: t('menu.front') }] : []),
       ],
     },
     {
       role: 'help',
+      label: t('menu.help'),
       submenu: [
-        { label: 'Simplexity AI on GitHub', click: () => openExternalSafe(`https://github.com/${UPDATE_REPO}`) },
-        { label: 'Release Notes', click: () => openExternalSafe(`https://github.com/${UPDATE_REPO}/releases`) },
-        { label: 'Report an Issue', click: () => openExternalSafe(`https://github.com/${UPDATE_REPO}/issues`) },
+        { label: t('menu.github'), click: () => openExternalSafe(`https://github.com/${UPDATE_REPO}`) },
+        { label: t('menu.releaseNotes'), click: () => openExternalSafe(`https://github.com/${UPDATE_REPO}/releases`) },
+        { label: t('menu.reportIssue'), click: () => openExternalSafe(`https://github.com/${UPDATE_REPO}/issues`) },
         { type: 'separator' },
-        { label: 'Support the Original Project', click: () => openExternalSafe('https://donate.inulute.com') },
+        { label: t('menu.supportOriginal'), click: () => openExternalSafe('https://donate.inulute.com') },
       ],
     },
   );
@@ -1204,7 +1219,7 @@ function switchView(target) {
 
       if (params.misspelledWord) {
         menuItems.push({
-          label: 'Add to dictionary',
+          label: t('context.addToDictionary'),
           click: () => viewRef.webContents.session.addWordToSpellCheckerDictionary(params.misspelledWord)
         });
         menuItems.push({ type: 'separator' });
@@ -1212,16 +1227,16 @@ function switchView(target) {
 
       // Only show editing options that are actually available
       if (params.editFlags.canCut) {
-        menuItems.push({ label: 'Cut', role: 'cut' });
+        menuItems.push({ label: t('menu.cut'), role: 'cut' });
       }
       if (params.selectionText.trim().length > 0) {
-        menuItems.push({ label: 'Copy', role: 'copy' });
+        menuItems.push({ label: t('menu.copy'), role: 'copy' });
       }
       if (params.editFlags.canPaste) {
-        menuItems.push({ label: 'Paste', role: 'paste' });
+        menuItems.push({ label: t('menu.paste'), role: 'paste' });
       }
       if (params.editFlags.canSelectAll) {
-        menuItems.push({ label: 'Select All', role: 'selectAll' });
+        menuItems.push({ label: t('menu.selectAll'), role: 'selectAll' });
       }
 
       // Copy Link (only visible when right-clicking a link)
@@ -1230,7 +1245,7 @@ function switchView(target) {
           menuItems.push({ type: 'separator' });
         }
         menuItems.push({
-          label: 'Copy Link',
+          label: t('context.copyLink'),
           click: () => clipboard.writeText(params.linkURL)
         });
       }
@@ -1878,6 +1893,13 @@ const SHORTCUT_STYLE = (() => {
 
 ipcMain.handle('format-shortcut', (_event, accelerator) => shortcutFormat.formatShortcut(accelerator, SHORTCUT_STYLE));
 
+// Translations for the local pages (sync: the preload needs them before the
+// page script runs).
+ipcMain.on('i18n-messages', (event) => {
+  t('app.name');
+  event.returnValue = { lang: uiLanguage, messages: i18n.messagesFor(uiLanguage) };
+});
+
 ipcMain.on('get-settings', (event) => {
   const data = {
     shortcuts,
@@ -2071,7 +2093,7 @@ function openSettingsWindow() {
     minimizable: false,
     maximizable: false,
     fullscreenable: false,
-    title: 'Settings',
+    title: t('settings.title'),
     webPreferences: {
       preload: path.join(__dirname, 'src', 'js', 'preload', 'preload.js'),
       contextIsolation: true,

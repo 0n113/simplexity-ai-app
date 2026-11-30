@@ -5,6 +5,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   window.electronAPI.onLatestVersion((version) => {
     latestVersionSpan.textContent = version;
+    const headline = document.getElementById('update-headline');
+    if (headline) {
+      headline.textContent = window.i18n ? window.i18n.t('update.newVersion', { version }) : `Simplexity AI ${version} is available.`;
+    }
     fetchReleaseNotes(version);
   });
 
@@ -29,7 +33,8 @@ document.addEventListener('DOMContentLoaded', () => {
  * @param {string} version 
  */
 function fetchReleaseNotes(version) {
-  const owner = 'inulute'; 
+  // Release notes of this fork (update checks point here too, see main.js).
+  const owner = '0n113'; 
   const repo = 'simplexity-ai-app';
   const branch = 'main'; 
 
