@@ -1,0 +1,146 @@
+/*
+ * Design tokens for every window of the app: macOS Sequoia look, light and dark.
+ *
+ * Values come from the maintainer's binding measurement table
+ * (0n113/p16-setup, docs/macos-masse.md, sections 5 and 7) and Apple's
+ * semantic colours. Pages use only these variables, never raw colours.
+ *
+ * --accent is the system accent colour. The main process overrides it at
+ * runtime (macOS: systemPreferences.getAccentColor(); KDE: AccentColor in
+ * kdeglobals) by setting --system-accent on :root.
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* Type: the platform UI font (SF Pro on macOS, the KDE/GNOME UI font on
+     Linux). Mac body text is 13 px. */
+  --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, "DejaVu Sans Mono", monospace;
+  --text-body: 13px;
+  --text-small: 11px;
+  --text-headline: 13px;
+  --text-title: 15px;
+  --weight-regular: 400;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* Geometry */
+  --radius-window: 10px;
+  --radius-group: 10px;
+  --radius-control: 5px;
+  --radius-small: 4px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --title-bar-height: 52px;
+
+  /* Motion: short and ease-out; disabled below for "reduce motion". */
+  --duration-fast: 120ms;
+  --duration: 200ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Traffic lights (p16-setup dateien/gtk-4.0/ampel.css) */
+  --light-close: #FF5F57;
+  --light-minimize: #FEBC2E;
+  --light-zoom: #28C840;
+  --light-inactive: rgba(0, 0, 0, 0.12);
+
+  /* Light appearance */
+  --accent-default: #007AFF;
+  --accent: var(--system-accent, var(--accent-default));
+  --on-accent: #FFFFFF;
+  --window-bg: #ECECEC;
+  --content-bg: #FFFFFF;
+  --sidebar-bg: #E6E1E7;
+  --toolbar-bg: #ECECEC;
+  --control-bg: #FFFFFF;
+  --control-border: rgba(0, 0, 0, 0.13);
+  --field-bg: #FFFFFF;
+  --group-bg: rgba(0, 0, 0, 0.03);
+  --hover-bg: rgba(0, 0, 0, 0.06);
+  --selected-bg: color-mix(in srgb, var(--accent) 18%, transparent);
+  --label: rgba(0, 0, 0, 0.85);
+  --label-secondary: rgba(0, 0, 0, 0.50);
+  --label-tertiary: rgba(0, 0, 0, 0.25);
+  --label-quaternary: rgba(0, 0, 0, 0.10);
+  --separator: rgba(0, 0, 0, 0.10);
+  --focus-ring: color-mix(in srgb, var(--accent) 55%, transparent);
+  --text-selection: color-mix(in srgb, var(--accent) 30%, transparent);
+  --switch-off: #E3E3E3;
+  --switch-on: #34C759;
+  --red: #FF3B30;
+  --green: #28CD41;
+  --orange: #FF9500;
+  --shadow-window: 0 22px 70px rgba(0, 0, 0, 0.30), 0 0 0 1px rgba(0, 0, 0, 0.20);
+  --shadow-popover: 0 10px 45px rgba(0, 0, 0, 0.25), 0 0 0 0.5px rgba(0, 0, 0, 0.20);
+  --overlay: rgba(255, 255, 255, 0.6);
+  --icon-filter: invert(0.82);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent-default: #0A84FF;
+    --window-bg: #1E1E1E;
+    --content-bg: #1E1E1E;
+    --sidebar-bg: #2D2B2D;
+    --toolbar-bg: #323232;
+    --control-bg: rgba(255, 255, 255, 0.10);
+    --control-border: rgba(255, 255, 255, 0.12);
+    --field-bg: #2A2A2A;
+    --group-bg: rgba(255, 255, 255, 0.04);
+    --hover-bg: rgba(255, 255, 255, 0.08);
+    --selected-bg: color-mix(in srgb, var(--accent) 28%, transparent);
+    --label: rgba(255, 255, 255, 0.85);
+    --label-secondary: rgba(255, 255, 255, 0.55);
+    --label-tertiary: rgba(255, 255, 255, 0.25);
+    --label-quaternary: rgba(255, 255, 255, 0.10);
+    --separator: rgba(255, 255, 255, 0.10);
+    --text-selection: color-mix(in srgb, var(--accent) 40%, transparent);
+    --switch-off: #3A3A3C;
+    --switch-on: #32D74B;
+    --red: #FF453A;
+    --green: #32D74B;
+    --orange: #FF9F0A;
+    --light-inactive: rgba(255, 255, 255, 0.16);
+    --shadow-window: 0 22px 70px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 0, 0, 0.20);
+    --shadow-popover: 0 10px 45px rgba(0, 0, 0, 0.45), 0 0 0 0.5px rgba(255, 255, 255, 0.10);
+    --overlay: rgba(30, 30, 30, 0.6);
+    --icon-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --separator: var(--label-secondary);
+    --control-border: var(--label-secondary);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration: 0ms;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+html {
+  font-family: var(--font);
+  font-size: var(--text-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--text-selection);
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 0;
+}
