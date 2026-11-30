@@ -23,14 +23,6 @@ The maintainer had to click the launcher twice, 18 s apart.
 - Note: an earlier attempt to create the tab before the sidebar finished loading made the first navigation fail with `ERR_FAILED`; do not repeat it blindly.
 - Accept: median of 5 cold starts improved measurably, or the breakdown shows the remaining time is network or Electron startup.
 
-### T-14 Perplexity "Projects" do not work properly (reported 2026-11-30)
-The maintainer reports that Perplexity Projects "do not seem to work properly"; no details yet. Their tab 1 is restored to a `/projects/<id>` URL on start. Facts checked so far:
-- The nag-screen selectors in `preload_inject.js` match **nothing** on the current Perplexity markup (checked 2026-11-30, logged out, sign-in dialog), so they are not removing dialogs. They are dead code and should be updated or removed.
-- The maintainer has **sidebar shortcuts enabled** (`discover`, `academic`, `patents`). `syncSidebarLinks()` clones a row of Perplexity's React-managed sidebar and inserts it with `insertBefore` into a React-owned parent. React can throw (`Failed to execute 'insertBefore'/'removeChild' on 'Node'`) or tear down that subtree when it later reconciles, which would break sidebar sections such as Projects/Spaces. Leading hypothesis.
-- `setWindowOpenHandler` denies every popup and opens it in the external browser; project features that rely on popups (file connectors, OAuth, sharing) would break inside the app.
-- Not checked: file upload/drag and drop into a project, downloads, the page after a restored `/projects/` deep link.
-Steps: ask the maintainer what exactly fails, and to retry with all sidebar shortcuts unticked (human gate); capture the page console while logged in (script for the maintainer). Accept: the failing project flows work in the app as in a browser, with a regression test or script.
-
 ## P0: macOS UI/UX (full specification in `agents/design/MACOS_UX.md`)
 
 The maintainer ranks this as important as the incident. Work in this order;
@@ -90,6 +82,11 @@ Before/after screenshots of every window, light and dark, macOS and the maintain
 
 ### T-09 Startup log noise
 `restricted_cookie_manager ... site_for_cookies` errors on every start. Find the frame causing it; fix if it is ours, document if it is Perplexity's.
+
+### T-14 Dead nag-screen selectors, sidebar injection into React DOM
+Not a reported bug (a "Projects don't work" report on 2026-11-30 turned out to be the maintainer's network hanging). Two findings from checking it:
+- The nag-screen selectors in `preload_inject.js` match nothing on the current Perplexity markup (checked 2026-11-30): dead code that still runs on every throttled mutation pass. Update them against current markup or remove them.
+- `syncSidebarLinks()` inserts cloned rows into Perplexity's React-managed sidebar with `insertBefore`. React may throw or drop the rows on reconciliation. The maintainer uses this feature (discover, academic, patents); verify while logged in that the rows survive navigation and that the page console shows no React DOM errors.
 
 ### T-10 Unhandled `loadFile` promises
 `prefix-search` and `update` windows call `loadFile` without `.catch`. Low impact (global handler logs), tidy up.
