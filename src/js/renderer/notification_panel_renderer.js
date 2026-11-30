@@ -9,6 +9,8 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+const t = (key, vars) => (window.i18n ? window.i18n.t(key, vars) : key);
+
 document.addEventListener('DOMContentLoaded', () => {
   const notificationsList = document.getElementById('notifications-list');
   const emptyState = document.getElementById('empty-state');
@@ -68,8 +70,8 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="notification-actions">
           ${notification.read ? 
             '' : 
-            '<button class="item-action mark-read-btn">Mark as read</button>'}
-          <button class="item-action delete-btn">Delete</button>
+            `<button class="item-action mark-read-btn">${escapeHtml(t('notifications.markRead'))}</button>`}
+          <button class="item-action delete-btn">${escapeHtml(t('notifications.delete'))}</button>
         </div>
       `;
       

@@ -132,13 +132,13 @@
 <body>
   <div class="popover"><div class="inner">
   <div class="header">
-    <h2>Notifications</h2>
+    <h2 data-i18n="notifications.title">Notifications</h2>
     <div class="actions">
       <button class="action-button" id="mark-all-read">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
           <path d="M9 16.17L4.83 12L3.41 13.41L9 19L21 7L19.59 5.59L9 16.17Z" fill="currentColor"/>
         </svg>
-        Mark All as Read
+        <span data-i18n="notifications.markAllRead">Mark All as Read</span>
       </button>
       <button class="close-button" id="close-button">✕</button>
     </div>
@@ -155,8 +155,8 @@
           <path d="M12 22C13.1 22 14 21.1 14 20H10C10 21.1 10.9 22 12 22ZM18 16V11C18 7.93 16.37 5.36 13.5 4.68V4C13.5 3.17 12.83 2.5 12 2.5C11.17 2.5 10.5 3.17 10.5 4V4.68C7.64 5.36 6 7.92 6 11V16L4 18V19H20V18L18 16ZM16 17H8V11C8 8.52 9.51 6.5 12 6.5C14.49 6.5 16 8.52 16 11V17Z" fill="#9ca3af"/>
         </svg>
       </div>
-      <div>No notifications yet</div>
-      <div>You'll see your notifications here when they arrive</div>
+      <div data-i18n="notifications.empty"></div>
+      <div data-i18n="notifications.emptyHelp"></div>
     </div>
   </div>
   
@@ -165,7 +165,7 @@
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
         <path d="M20 11H7.83L13.42 5.41L12 4L4 12L12 20L13.41 18.59L7.83 13H20V11Z" fill="currentColor"/>
       </svg>
-      Back to Notifications
+      <span data-i18n="notifications.back">Notifications</span>
     </button>
     <div class="notification-detail" id="notification-detail">
       <!-- Notification detail will be inserted here -->
@@ -173,6 +173,7 @@
   </div>
 
   </div></div>
+  <script src="./src/js/renderer/i18n-apply.js"></script>
   <script src="./src/js/renderer/notification_panel_renderer.js"></script>
 </body>
 </html>
