@@ -1349,18 +1349,12 @@ function switchView(target) {
       // The page owns focus from here; without this the sidebar keeps it.
       if (views[activeTabId] === viewRef) setTimeout(focusComposer, 150);
 
+      // (A nag-screen remover with generic Tailwind selectors such as
+      // div.flex.items-center.gap-sm used to run here on every page load. It
+      // matched nothing on the current Perplexity markup and could have
+      // removed ordinary page elements; removed in T-14.)
       viewRef.webContents.executeJavaScript(`
-        (function removeNagScreens() {
-          const nagScreenSelectors = [
-            'div.max-w-\\\\[400px\\\\].rounded-xl',
-            'div.rounded-lg.p-md.animate-in.fade-in',
-            'div.flex.items-center.gap-sm',
-          ];
-          nagScreenSelectors.forEach((selector) => {
-            document.querySelectorAll(selector).forEach((el) => el.remove());
-          });
-
-          // Add CSS to optimize rendering performance
+        (function reduceWillChange() {
           const style = document.createElement('style');
           style.textContent = 'img { will-change: auto !important; } .will-change-transform { will-change: auto !important; }';
           document.head.appendChild(style);
