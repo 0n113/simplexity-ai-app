@@ -12,7 +12,7 @@ unabhängige Reviews bis zum Produktiv-Release 6.0.0.
 | `MISSION.md` | alle Agenten | Ziel, Prioritäten, Spielregeln, **menschliche Freigaben**, Abbruchbedingungen |
 | `CONTEXT.md` | alle Agenten | Aufbau der App, Änderungen 5.3.0 bis 5.3.3, dein Rechner, Messwerte, der Vorfall vom 29.11. 22:03 mit Log-Belegen |
 | `RUNBOOK.md` | alle Agenten | Einrichten, isolierte Testinstanz, Messen, Bauen, Release, Installation bei dir |
-| `BACKLOG.md` | Orchestrator | Aufgaben T-01 bis T-25 mit Abnahmekriterien |
+| `BACKLOG.md` | Orchestrator | Aufgaben T-01 bis T-37 mit Abnahmekriterien |
 | `ROLES.md` | deine Swarm-Konfiguration | sieben Rollen mit Systemprompt-Bausteinen und dem Review-Ablauf |
 | `RELEASE_CHECKLIST.md` | Release-Manager | Definition of Done für 6.0.0 |
 | `design/MACOS_UX.md` | Designer, alle UI-Arbeiten | macOS-Audit der heutigen Oberfläche (25 Befunde) und Zielbild; Aufnahmen des Ist-Zustands in `design/current/` |

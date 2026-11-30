@@ -69,9 +69,13 @@ Severity: **B** blocks "100 %", **M** clearly visible, **m** polish.
 ### Main window
 
 - **macOS:** `titleBarStyle: 'hiddenInset'`, traffic lights inset at the top of a full-height sidebar with `vibrancy: 'sidebar'`; the Perplexity view fills the rest; a drag region across the top 52 pt (`-webkit-app-region: drag`, buttons `no-drag`).
-- **Linux (maintainer's desktop):** two candidate approaches, **decision needed from the maintainer** (see question in STATUS):
-  - (a) keep the native KWin frame (it already draws macOS-style traffic lights from the "Lisa"/WhiteSur theme) and make the sidebar and content look Mac-like; or
-  - (b) frameless window with a unified title area and app-drawn traffic lights on the left, mimicking the macOS layout exactly (risk: diverges from the user's KWin theme, must replicate hover/inactive states, double-click to maximize, window snapping).
+- **Linux: decided by the maintainer on 2026-11-30: frameless window with app-drawn traffic lights** (option b), so the sidebar runs to the top edge exactly as on macOS. Requirements:
+  - Traffic lights top-left inside the sidebar: close, minimize, maximize in that order (matches `ButtonsOnLeft=XIA`). Match the maintainer's Aurorae theme "Lisa-dunkel"/"Lisa-hell" (`~/.local/share/aurorae/themes/Lisa-*`): 12×12 px buttons, 8 px spacing, 12 px from the left edge, vertically centred in the title area; use its `close.svg`/`minimize.svg`/`maximize.svg`/`restore.svg` as the visual reference, not as shipped assets (license). Glyphs appear on hover over the button group; inactive window: grey buttons (inactive text colour 142,142,147); maximize toggles to restore.
+  - Title area: 52 px tall drag region (`-webkit-app-region: drag`), double-click maximizes/restores (follow KDE's titlebar double-click setting if readable, else maximize), right-click is not required.
+  - Resize: frameless windows on Wayland must still resize from all edges and corners; verify on KWin Wayland and X11. Window snapping/tiling (Meta+arrows, drag to edge) must keep working.
+  - Shadow and corners: KWin draws no shadow or rounded corners for frameless windows; check whether the "Lisa" setup rounds corners via a KWin effect; otherwise draw them (transparent window + CSS shadow costs performance, measure it, see T-03).
+  - Keep `StartupWMClass`/app id (`com.inulute.simplexityai`) so the dock and task manager still match the window.
+  - Fallback setting "Use system title bar" (default off on Linux) for other desktops where the custom buttons would look foreign.
 - `backgroundColor` from `nativeTheme.shouldUseDarkColors`; no white or black flash at any time (verify frame by frame, see T-01).
 - Sidebar: 52–60 pt wide, items: Search (tab 1), Second tab, Reload, then spacer, Notifications (bell with badge), Settings. Selected item: rounded rectangle in accent colour at ~20 % opacity, icon in accent; hover: neutral highlight; tooltips with the shortcut (e.g. "Search  ⌘1").
 
