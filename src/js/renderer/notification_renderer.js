@@ -61,3 +61,11 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 });
+
+// Esc closes the dialog, as in any Mac alert (the close glyph is gone).
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' || event.key === 'Enter') {
+    const ok = document.getElementById('ok-button');
+    if (ok) ok.click();
+  }
+});
