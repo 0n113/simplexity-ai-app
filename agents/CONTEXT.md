@@ -90,6 +90,20 @@ one monitor and took really long". What the logs show:
 - 22:03:05 kwin logged `Invalid framebuffer status: GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT` / `Failed to create an offscreen framebuffer`.
 - 22:09:18 `ksmserver-logout-greeter` aborted twice (core dumps), so the maintainer probably logged out afterwards.
 
-Not yet established: whether the app caused the plasmashell restart (for example through the window first being mapped after 30 min hidden, the portal, the tray/StatusNotifierItem, or GPU selection on the hybrid system), or whether it coincided with something else (the patched KDE modules, a script). In a dev instance, showing from hidden produced no black frame in the tab capture and took ~1.5 s, so the slow part is not reproduced either. `capturePage()` does not see compositor-level black, so a real check needs the maintainer's eyes or a screen recording.
+**Most likely cause found on 2026-11-30 (not the app):** the maintainer's desktop
+is being rebuilt by other agents in `0n113/p16-setup`. Their deploy procedure for
+Plasma widgets runs `kpackagetool6 -u` and then
+`systemctl --user restart plasma-plasmashell.service` (p16 skill
+"p16-macos-feature", section 5). p16-setup commit `15f5790` "Batterien-Widget:
+Cherry-Maus und -Tastatur …" is timestamped **22:03:35**, six seconds after the
+plasmashell restart at 22:03:29 and the KSplash start at 22:03:33. Further p16
+commits followed at 22:11 (lock screen and logout dialog) and 22:16/22:18, which
+also fits the logout-greeter core dumps at 22:09. Not proven: the journal does
+not name who requested the restart. What remains for T-01: confirm by asking
+the maintainer, and still check that the app's own first show after a long
+hidden period has no flash (white `backgroundColor` under a dark UI, see
+MACOS_UX.md W2).
+
+Previously open question: whether the app caused the plasmashell restart (for example through the window first being mapped after 30 min hidden, the portal, the tray/StatusNotifierItem, or GPU selection on the hybrid system), or whether it coincided with something else (the patched KDE modules, a script). In a dev instance, showing from hidden produced no black frame in the tab capture and took ~1.5 s, so the slow part is not reproduced either. `capturePage()` does not see compositor-level black, so a real check needs the maintainer's eyes or a screen recording.
 
 Cookie log noise `restricted_cookie_manager ... site_for_cookies` appears on every start; it predates the fork changes and login works.
