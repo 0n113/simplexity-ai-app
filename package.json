@@ -13,7 +13,9 @@
     "package-mac": "electron-builder --mac --publish never",
     "package-linux": "electron-builder --linux --publish never",
     "postinstall": "electron-builder install-app-deps",
-    "package-auto": "node build-auto.js"
+    "package-auto": "node build-auto.js",
+    "test": "node --test test/",
+    "test:e2e": "node test/e2e/smoke.mjs"
   },
   "repository": "https://github.com/inulute/simplexity-ai-app",
   "author": "inulute <inulute@users.noreply.github.com>",
@@ -49,7 +51,8 @@
       "!tools/**",
       "!agents/**",
       "!release-builds/**",
-      "!.claude/**"
+      "!.claude/**",
+      "!test/**"
     ],
     "protocols": [
       {
