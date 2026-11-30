@@ -3,8 +3,8 @@
 //   node tools/measure-startup.mjs cold [RUNS]
 //   node tools/measure-startup.mjs show-from-hidden [RUNS] [SETTLE_SECONDS]
 //
-// cold              start a fresh isolated dev instance (visible) and time:
-//                   inspector up, first Perplexity tab target, tab page loaded.
+// cold              start a fresh profile (window visible) and time, from the
+//                   app's log: main process ready, sidebar page loaded.
 // show-from-hidden  start hidden (like the login autostart), let it sit for
 //                   SETTLE_SECONDS (default 20), then launch the app a second
 //                   time (like clicking the launcher) and time: window visible,
@@ -12,15 +12,16 @@
 //                   reports how much of the tab's first captured frame was black,
 //                   which is how a "black flash" shows up in numbers.
 //
-// Uses tools/dev-instance.sh (ports 9335 main inspector, 9334 DevTools). Not
+// Starts Electron itself with a fresh profile (main inspector on 9335). Not
 // logged in, so page load times are for the public perplexity.ai page and
 // include network time. Compare runs on the same machine and network only.
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
-const devInstance = join(repo, 'tools', 'dev-instance.sh');
 const electron = join(repo, 'node_modules', 'electron', 'dist', 'electron');
 const [mode = 'cold', runsArg = '3', settleArg = '20'] = process.argv.slice(2);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -66,29 +67,71 @@ const BLACK_RATIO = `(async () => {
   return black / px;
 })()`;
 
+// Start Electron directly (not through dev-instance.sh, whose polling loop
+// added seconds to the measurement). Fresh profile each run; an optional
+// SIMPLEXITY_CONFIG=<file.json> seeds its config.json, e.g. to compare
+// {"useSystemTitleBar": true} against the default.
+let current = null;
 function startInstance(visible) {
-  execFileSync(devInstance, ['stop'], { stdio: 'ignore' });
-  execFileSync(devInstance, visible ? ['start', '--visible'] : ['start'], { stdio: 'ignore' });
+  stopInstance();
+  const dir = mkdtempSync(join(tmpdir(), 'simplexity-measure-'));
+  mkdirSync(join(dir, 'SimplexityAI'), { recursive: true });
+  const base = { autoStartEnabled: false, dismissedNotifications: ['5', '6', '7', '8', '9'] };
+  const extra = process.env.SIMPLEXITY_CONFIG ? JSON.parse(readFileSync(process.env.SIMPLEXITY_CONFIG, 'utf8')) : {};
+  writeFileSync(join(dir, 'SimplexityAI', 'config.json'), JSON.stringify({ ...base, ...extra }));
+  const args = ['.', '--inspect=9335'];
+  if (!visible) args.push('--hidden');
+  const child = spawn(electron, args, { cwd: repo, env: { ...process.env, XDG_CONFIG_HOME: dir }, stdio: 'ignore', detached: true });
+  current = { child, dir };
+  return dir;
+}
+function stopInstance() {
+  if (!current) return;
+  try { process.kill(-current.child.pid); } catch { try { current.child.kill(); } catch {} }
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) { try { process.kill(current.child.pid, 0); } catch { break; } }
+  rmSync(current.dir, { recursive: true, force: true });
+  current = null;
 }
 
+// Cold start is timed from the app's own log lines, without the Node
+// inspector: --inspect alone added about 4 s to the start in measurements.
+// Markers: "Starting periodic notification checks" (main process set up,
+// window created) and "Checking for updates" (sidebar page loaded).
 async function cold() {
+  stopInstance();
+  const dir = mkdtempSync(join(tmpdir(), 'simplexity-measure-'));
+  mkdirSync(join(dir, 'SimplexityAI'), { recursive: true });
+  const base = { autoStartEnabled: false, dismissedNotifications: ['5', '6', '7', '8', '9'] };
+  const extra = process.env.SIMPLEXITY_CONFIG ? JSON.parse(readFileSync(process.env.SIMPLEXITY_CONFIG, 'utf8')) : {};
+  writeFileSync(join(dir, 'SimplexityAI', 'config.json'), JSON.stringify({ ...base, ...extra }));
   const t0 = Date.now();
-  startInstance(true);
-  const r = { inspector: Date.now() - t0 };
-  r.tabCreated = (await waitFor(() => mainEval(`(${ACTIVE_TAB}) ? !!(${ACTIVE_TAB}).view : false`))) ? Date.now() - t0 : null;
-  r.tabLoaded = (await waitFor(() => mainEval(`(() => { const t = ${ACTIVE_TAB}; return !!(t && t.view && !t.view.webContents.isLoading() && t.view.webContents.getURL().startsWith('https://')); })()`), 60000, 50)) ? Date.now() - t0 : null;
-  r.windowVisible = await mainEval(`(${ACTIVE_TAB}).win.isVisible()`);
+  const child = spawn(electron, ['.'], { cwd: repo, env: { ...process.env, XDG_CONFIG_HOME: dir }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const r = {};
+  const onData = (data) => {
+    for (const line of String(data).split('\n')) {
+      if (r.mainReady === undefined && /Starting periodic notification checks/.test(line)) r.mainReady = Date.now() - t0;
+      if (r.sidebarLoaded === undefined && /Checking for updates/.test(line)) r.sidebarLoaded = Date.now() - t0;
+    }
+  };
+  child.stdout.on('data', onData);
+  child.stderr.on('data', onData);
+  await waitFor(() => r.sidebarLoaded !== undefined, 30000, 20);
+  child.kill();
+  await new Promise((resolve) => child.once('exit', resolve));
+  rmSync(dir, { recursive: true, force: true });
   return r;
 }
 
 async function showFromHidden(settleS) {
   startInstance(false);
+  await waitFor(async () => { try { await fetch('http://127.0.0.1:9335/json/list'); return true; } catch { return false; } }, 30000, 50);
   await waitFor(() => mainEval(`(() => { const t = ${ACTIVE_TAB}; return !!(t && t.view && !t.view.webContents.isLoading()); })()`), 60000, 100);
   await sleep(settleS * 1000);
   const t0 = Date.now();
   // Second launch, exactly what a launcher click does: the new process hands
   // over to the running one through the single-instance lock and exits.
-  spawn(electron, ['.'], { cwd: repo, env: { ...process.env, XDG_CONFIG_HOME: execFileSync(devInstance, ['status']).toString().match(/config=(\S+)/)[1] }, stdio: 'ignore', detached: true }).unref();
+  spawn(electron, ['.'], { cwd: repo, env: { ...process.env, XDG_CONFIG_HOME: current.dir }, stdio: 'ignore', detached: true }).unref();
   const r = {};
   r.windowVisible = (await waitFor(() => mainEval(`(${ACTIVE_TAB}).win.isVisible()`), 30000, 10)) ? Date.now() - t0 : null;
   r.firstFrameBlackRatio = await mainEval(BLACK_RATIO).catch(() => null);
@@ -102,7 +145,7 @@ for (let i = 0; i < runs; i++) {
   results.push(mode === 'show-from-hidden' ? await showFromHidden(Number(settleArg) || 20) : await cold());
   console.log(JSON.stringify({ run: i + 1, ...results[i] }));
 }
-execFileSync(devInstance, ['stop'], { stdio: 'ignore' });
+stopInstance();
 const median = (k) => { const v = results.map((x) => x[k]).filter((x) => typeof x === 'number').sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
 const keys = Object.keys(results[0]).filter((k) => typeof results[0][k] === 'number');
 console.log(JSON.stringify({ mode, runs, median: Object.fromEntries(keys.map((k) => [k, median(k)])) }));
