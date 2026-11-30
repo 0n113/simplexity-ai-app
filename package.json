@@ -14,7 +14,7 @@
     "package-linux": "electron-builder --linux --publish never",
     "postinstall": "electron-builder install-app-deps",
     "package-auto": "node build-auto.js",
-    "test": "node --test test/",
+    "test": "node --test \"test/**/*.test.js\"",
     "test:e2e": "node test/e2e/smoke.mjs"
   },
   "repository": "https://github.com/inulute/simplexity-ai-app",
