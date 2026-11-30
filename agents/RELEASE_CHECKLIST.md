@@ -12,6 +12,14 @@ pull request.
 - [ ] Unit tests for all extracted pure logic; `npm test` green locally and in CI.
 - [ ] No known open P0/P1 item in BACKLOG.md.
 
+## macOS UI/UX (agents/design/MACOS_UX.md)
+
+- [ ] Every B finding resolved; every M finding resolved or deferred by the maintainer in writing.
+- [ ] Before/after screenshots of every window, light and dark, macOS and the maintainer's desktop, in `agents/design/after/`.
+- [ ] Maintainer sign-off on the look and feel ("passt zu 100 %").
+- [ ] Standard macOS menus and shortcuts (⌘, ⌘Q ⌘W ⌘H ⌘R ⌘0/+/-) work; app follows the system appearance live.
+- [ ] Keyboard-only and screen-reader walkthrough documented.
+
 ## Performance (reference machine, median of 5, spread reported)
 
 - [ ] Open from tray: window visible ≤ 500 ms, painted tab ≤ 1 s after the launcher click.

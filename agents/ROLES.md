@@ -1,6 +1,6 @@
 # Roles and protocol
 
-Six roles. The system prompt of each agent is: the shared preamble, then its
+Seven roles. The system prompt of each agent is: the shared preamble, then its
 role section. Every agent also gets read access to the whole `agents/` folder.
 
 ## Shared preamble (prepend to every role)
@@ -40,6 +40,15 @@ Implements one backlog item per pull request.
 - Writes or extends a test or a `tools/` script that fails before and passes after.
 - Keeps the diff minimal; no drive-by refactors; follows existing style.
 - PR description: change, reason, verification commands and their output, what was not verified, before/after numbers for performance work.
+
+## Designer
+
+Owns `agents/design/MACOS_UX.md` and the look and feel.
+
+- Refines the target design where the spec leaves room, with references to the Apple Human Interface Guidelines and to the maintainer's desktop (Lisa/WhiteSur theme, left-side window buttons, dock).
+- Implements or pairs on UI items T-30 to T-37 and produces before/after screenshots (light and dark) for every UI pull request.
+- Reviews every pull request that changes HTML/CSS, window options, menus or the tray against the spec, in addition to the independent code reviewer. Visual claims need screenshots.
+- Batches open design decisions for the maintainer with screenshots or mock-ups of the options.
 
 ## Reviewer (independent)
 

@@ -23,6 +23,40 @@ The maintainer had to click the launcher twice, 18 s apart.
 - Note: an earlier attempt to create the tab before the sidebar finished loading made the first navigation fail with `ERR_FAILED`; do not repeat it blindly.
 - Accept: median of 5 cold starts improved measurably, or the breakdown shows the remaining time is network or Electron startup.
 
+## P0: macOS UI/UX (full specification in `agents/design/MACOS_UX.md`)
+
+The maintainer ranks this as important as the incident. Work in this order;
+each item references the audit IDs it resolves.
+
+### T-30 Appearance foundation
+Follow the system appearance (light/dark) live via `nativeTheme`; window
+`backgroundColor` from the appearance (no white flash, W2); system font and Mac
+type scale (V2); semantic colour tokens and the system accent colour (V3) in one
+shared stylesheet used by every window; spacing/radius scale (V7);
+`prefers-reduced-motion`, `prefers-contrast` (V8, A3).
+- Accept: every window renders correctly in light and dark; switching the system appearance updates open windows without restart; no hard-coded colour outside the token file.
+
+### T-31 Main window chrome
+macOS: `hiddenInset` title bar, traffic lights in a full-height vibrant sidebar (W1, W3). Linux: approach (a) or (b) per the maintainer's decision. Sidebar selection/hover states, tooltips with shortcuts, accessible names (V5, A2). Move donate and version to menus/About (V6, K6).
+
+### T-32 Standard menus and shortcuts
+Role-based macOS menu bar as specified (K1), ⌘, / ⌘W / ⌘N / ⌘R / ⌘0/+/- / ⌃⌘F working without configuration (K3), About panel (K6), Dock behaviour and Dock menu (K5), context menu wording (K7). On Linux keep the menu bar hidden but keep the accelerators.
+
+### T-33 Settings window
+Non-modal Settings window with toolbar panes and grouped form (W5, V4), Mac-style shortcut recorder, opened by ⌘, and the sidebar. Settings keep their keys and stored values (migration test with a real `config.json`).
+
+### T-34 Notifications popover, secondary windows
+Notifications as a popover anchored to the bell (W6); Update and Prefix-search windows with native frame/traffic lights or as sheets/panels, no "X" glyph close buttons (W4).
+
+### T-35 Tray / menu bar extra
+Template image on macOS, symbolic icon on KDE, menu as specified (K4).
+
+### T-36 German and English UI
+i18n for all app chrome (A1), following the system language; strings in one file per language.
+
+### T-37 Design review gate
+Before/after screenshots of every window, light and dark, macOS and the maintainer's desktop; maintainer sign-off (see MACOS_UX.md, Acceptance).
+
 ## P1: safety net
 
 ### T-04 Test suite
@@ -48,6 +82,11 @@ The maintainer had to click the launcher twice, 18 s apart.
 
 ### T-09 Startup log noise
 `restricted_cookie_manager ... site_for_cookies` errors on every start. Find the frame causing it; fix if it is ours, document if it is Perplexity's.
+
+### T-14 Dead nag-screen selectors, sidebar injection into React DOM
+Not a reported bug (a "Projects don't work" report on 2026-11-30 turned out to be the maintainer's network hanging). Two findings from checking it:
+- The nag-screen selectors in `preload_inject.js` match nothing on the current Perplexity markup (checked 2026-11-30): dead code that still runs on every throttled mutation pass. Update them against current markup or remove them.
+- `syncSidebarLinks()` inserts cloned rows into Perplexity's React-managed sidebar with `insertBefore`. React may throw or drop the rows on reconciliation. The maintainer uses this feature (discover, academic, patents); verify while logged in that the rows survive navigation and that the page console shows no React DOM errors.
 
 ### T-10 Unhandled `loadFile` promises
 `prefix-search` and `update` windows call `loadFile` without `.catch`. Low impact (global handler logs), tidy up.
