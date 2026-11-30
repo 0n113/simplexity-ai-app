@@ -1471,6 +1471,16 @@ app.on('child-process-gone', (event, details) => {
   }
 });
 
+function linuxTrayIcon() {
+  const shade = nativeTheme.shouldUseDarkColors ? 'white' : 'black';
+  const image = nativeImage.createFromPath(path.join(__dirname, 'assets', 'icons', 'tray', `mono-${shade}-64.png`));
+  return image.isEmpty() ? nativeImage.createFromPath(path.join(__dirname, 'assets', 'icons', 'png', 'favicon.png')).resize({ width: 64, height: 64 }) : image;
+}
+
+nativeTheme.on('updated', () => {
+  if (isLinux && tray && !tray.isDestroyed()) tray.setImage(linuxTrayIcon());
+});
+
 function createTray() {
   let iconPath;
 
@@ -1491,73 +1501,54 @@ function createTray() {
   try {
     let trayIcon = iconPath;
     if (isMac) {
-      // The source PNG is ~1058px; the macOS menu bar wants 16pt. Build it as a
-      // 32px bitmap tagged scaleFactor 2 so it stays sharp on Retina displays.
-      const source = nativeImage.createFromPath(iconPath);
-      trayIcon = nativeImage.createFromBuffer(
-        source.resize({ width: 32, height: 32 }).toPNG(),
-        { scaleFactor: 2 }
-      );
-      if (trayIcon.isEmpty()) {
-        trayIcon = source.resize({ width: 16, height: 16 });
-      }
+      // Menu bar extra: a monochrome template image (black + alpha, 16 pt with
+      // an @2x file next to it). macOS tints it for light and dark menu bars.
+      trayIcon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'icons', 'tray', 'trayTemplate.png'));
+      trayIcon.setTemplateImage(true);
     } else if (isLinux) {
-      // Handing the full 1058px PNG to the Linux tray cost ~240 MB of resident
-      // memory in the main process (measured: 444 MB vs 208 MB). Panels show
-      // the icon at 22-48px, so 64px stays sharp on HiDPI and is enough.
-      const source = nativeImage.createFromPath(iconPath);
-      const small = source.resize({ width: 64, height: 64, quality: 'best' });
-      if (!small.isEmpty()) trayIcon = small;
+      // A monochrome, symbolic icon like the rest of the panel/menu bar, light
+      // on a dark panel and dark on a light one. 64 px stays sharp at the
+      // fractional scales of the maintainer's screens (1.6 and 0.95) and costs
+      // nothing like the 1058 px PNG did (~240 MB, see release notes 5.3.0).
+      trayIcon = linuxTrayIcon();
     }
-
     tray = new Tray(trayIcon);
     tray.setToolTip('SimplexityAI');
 
+    // The labels "Show App", "Quick Search" and "Quit" are part of the bridge
+    // contract: the maintainer's ai-dev-tray finds these items by label over
+    // the StatusNotifierItem menu (agents/CONTEXT.md). Keep them as they are.
     const contextMenu = Menu.buildFromTemplate([
-      { 
-        label: 'Quick Search', 
-        click: () => {
-          if (searchService) {
-            searchService.searchSelectedText();
-          }
-        }
-      },
-      { 
-        label: 'Show App', 
+      {
+        label: 'Show App',
         click: () => {
           if (mainWindow) {
             mainWindow.show();
             mainWindow.focus();
             setTimeout(() => adjustViewBounds(), 100);
           }
-        } 
+        }
       },
-      { type: 'separator' },
       {
-        id: 'disable-hardware-acceleration',
-        label: 'Disable Hardware Acceleration',
-        type: 'checkbox',
-        checked: settings.get('disableHardwareAcceleration', false),
-        click: (menuItem) => {
-          settings.set('disableHardwareAcceleration', menuItem.checked);
-          dialog.showMessageBox(mainWindow, {
-            type: 'info',
-            title: 'Restart Required',
-            message: 'Please restart the application for this change to take effect.',
-            buttons: ['OK']
-          });
+        label: 'Quick Search',
+        click: () => {
+          if (searchService) {
+            searchService.searchSelectedText();
+          }
         }
       },
       { type: 'separator' },
-      { 
-        label: 'Quit', 
+      { label: 'Settings…', click: () => openSettingsWindow() },
+      { type: 'separator' },
+      {
+        label: 'Quit',
         click: () => {
           app.isQuitting = true;
           app.quit();
-        } 
+        }
       }
     ]);
-    
+
     trayContextMenu = contextMenu;
     tray.setContextMenu(contextMenu);
     
@@ -1830,15 +1821,8 @@ ipcMain.on('set-settings', (event, data) => {
   }
 
   if (data.disableHardwareAcceleration !== undefined) {
-    settings.set('disableHardwareAcceleration', data.disableHardwareAcceleration);
-    // The tray menu is built once; keep its checkbox in step with Settings.
-    const menu = tray && !tray.isDestroyed() ? trayContextMenu : null;
-    const item = menu && menu.getMenuItemById('disable-hardware-acceleration');
-    if (item && item.checked !== (data.disableHardwareAcceleration === true)) {
-      item.checked = data.disableHardwareAcceleration === true;
-      // Linux tray menus are copied when set, so hand over the updated one.
-      tray.setContextMenu(menu);
-    }
+    // The tray no longer carries this switch; it lives in Settings > Advanced.
+    settings.set('disableHardwareAcceleration', data.disableHardwareAcceleration === true);
   }
   
   if (data.autoStartEnabled !== undefined) {
