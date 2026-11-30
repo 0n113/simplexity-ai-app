@@ -9,6 +9,7 @@ const { compareVersions } = require('./lib/version');
 const { acceleratorMatches } = require('./lib/accelerator');
 const linuxAutostart = require('./lib/linux-autostart');
 const accent = require('./lib/accent');
+const shortcutFormat = require('./lib/shortcut-format');
 
 // Take the single-instance lock before anything touches the profile. It used
 // to be requested inside whenReady(), after the settings store and the
@@ -1788,7 +1789,6 @@ ipcMain.on('set-shortcuts', (event, newShortcuts) => {
 });
 
 ipcMain.on('open-settings', () => {
-  suspendGlobalShortcuts();
   openSettingsWindow();
 });
 
@@ -1825,6 +1825,10 @@ ipcMain.on('set-settings', (event, data) => {
     settings.set('defaultAI', data.defaultAI);
   }
   
+  if (data.useSystemTitleBar !== undefined) {
+    settings.set('useSystemTitleBar', data.useSystemTitleBar === true);
+  }
+
   if (data.disableHardwareAcceleration !== undefined) {
     settings.set('disableHardwareAcceleration', data.disableHardwareAcceleration);
     // The tray menu is built once; keep its checkbox in step with Settings.
@@ -1875,6 +1879,21 @@ function broadcastSidebarShortcuts() {
   });
 }
 
+// How the user's keyboard labels shortcuts: Mac glyphs on macOS and on the
+// maintainer's p16 layout (xkb option p16:mac), words elsewhere.
+const SHORTCUT_STYLE = (() => {
+  if (isMac) return 'mac';
+  if (!isLinux) return 'pc';
+  try {
+    const configHome = process.env.XDG_CONFIG_HOME || path.join(app.getPath('home'), '.config');
+    return shortcutFormat.styleForLinux(fs.readFileSync(path.join(configHome, 'kxkbrc'), 'utf8'));
+  } catch {
+    return 'pc';
+  }
+})();
+
+ipcMain.handle('format-shortcut', (_event, accelerator) => shortcutFormat.formatShortcut(accelerator, SHORTCUT_STYLE));
+
 ipcMain.on('get-settings', (event) => {
   const data = {
     shortcuts,
@@ -1885,7 +1904,8 @@ ipcMain.on('get-settings', (event) => {
     restoreLastSession: restoreLastSession,
     sidebarShortcuts: settings.get('sidebarShortcuts', []),
     defaultShortcuts,
-    ctrlEnterToSend: settings.get('ctrlEnterToSend', false)
+    ctrlEnterToSend: settings.get('ctrlEnterToSend', false),
+    useSystemTitleBar: settings.get('useSystemTitleBar', false) === true,
   };
   event.sender.send('settings', data);
 });
@@ -2048,12 +2068,26 @@ function openSettingsWindow() {
     return;
   }
 
+  // Global shortcuts pause while Settings is open (recording a new key must
+  // not trigger the old one); they are registered again when it closes.
+  suspendGlobalShortcuts();
+
+  // Sequoia Settings: its own window, not modal, fixed size, only the close
+  // light active. Same chrome rules as the main window (see CHROME).
+  const chromeOptions = CHROME.kind === 'mac'
+    ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 12, y: 13 } }
+    : CHROME.kind === 'custom'
+      ? { frame: false, transparent: true, backgroundColor: '#00000000' }
+      : { frame: true, autoHideMenuBar: true, backgroundColor: appearance().panel };
+
   settingsWindow = new BrowserWindow({
-    width: 500,
-    height: 745,
-    parent: mainWindow,
-    modal: true,
-    frame: false,
+    width: 600,
+    height: 560,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    title: 'Settings',
     webPreferences: {
       preload: path.join(__dirname, 'src', 'js', 'preload', 'preload.js'),
       contextIsolation: true,
@@ -2061,13 +2095,25 @@ function openSettingsWindow() {
       disableBlinkFeatures: 'Accelerated2dCanvas'
     },
     show: false,
-    backgroundColor: appearance().panel,
-    paintWhenInitiallyHidden: true
+    paintWhenInitiallyHidden: true,
+    ...chromeOptions,
   });
+  settingsWindow.setMenuBarVisibility(false);
+
+  const sendSettingsWindowState = (win) => {
+    if (win.isDestroyed()) return;
+    win.webContents.send('window-state', { chrome: CHROME.kind, focused: win.isFocused(), maximized: false, fullScreen: false });
+  };
+  {
+    const win = settingsWindow;
+    win.on('focus', () => sendSettingsWindowState(win));
+    win.on('blur', () => sendSettingsWindowState(win));
+    win.webContents.on('did-finish-load', () => sendSettingsWindowState(win));
+  }
 
   settingsWindow.loadFile('settings.html')
     .then(() => {
-      settingsWindow.show();
+      if (settingsWindow) settingsWindow.show();
     })
     .catch(console.error);
 
