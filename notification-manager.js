@@ -1,13 +1,13 @@
 // notification-manager.js
-const { BrowserWindow, net, ipcMain } = require('electron');
+const { app, BrowserWindow, net, ipcMain } = require('electron');
 const path = require('path');
 const marked = require('marked');
-const Store = require('electron-store');
+const { openSettingsStore } = require('./lib/settings-store');
 
 class NotificationManager {
   constructor(mainWindow) {
     this.mainWindow = mainWindow;
-    this.store = new Store();
+    this.store = openSettingsStore(path.join(app.getPath('userData'), 'config.json'));
     this.notificationWindow = null;
     this.panelWindow = null;
     

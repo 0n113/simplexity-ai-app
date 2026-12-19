@@ -22,7 +22,6 @@
   "license": "GPL-3.0-only",
   "dependencies": {
     "dompurify": "^3.5.0",
-    "electron-store": "^7.0.3",
     "electron-window-state": "^5.0.3",
     "marked": "^15.0.11"
   },
