@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onSettingsReceived: (callback) => ipcRenderer.on('settings', (event, data) => callback(data)),
   setSettings: (data) => ipcRenderer.send('set-settings', data),  
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),
+  formatShortcut: (accelerator) => ipcRenderer.invoke('format-shortcut', accelerator),
   platform: process.platform,
   
   openNotificationPanel: () => ipcRenderer.send('open-notification-panel'),
