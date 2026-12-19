@@ -57,6 +57,13 @@ tools/measure-idle.sh 60                          # dev instance
 tools/measure-idle.sh 60 Apps/simplexity-         # installed copy (read-only)
 ```
 
+Do not time the cold start through the Node inspector: `--inspect` alone
+adds about 4 s. `measure-startup.mjs cold` reads the app's log lines instead.
+Measured on 2026-11-30 (dev instance, frameless chrome, 3 runs each): main
+process ready ≈ 0.8 s, sidebar loaded ≈ 1.3 s; opening from the tray: window
+visible ≈ 0.3 s, first painted tab frame ≈ 1.0 s, the same with the system
+title bar.
+
 Rules for claims about speed or memory: at least 5 runs, report the median and
 the spread, measure before and after on the same machine in the same session,
 and say what was not measured. A change that does not move the median outside

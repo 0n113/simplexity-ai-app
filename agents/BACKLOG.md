@@ -1,5 +1,7 @@
 # Backlog
 
+State on 2026-11-30: T-04, T-05, T-08, T-12, T-14, T-30 to T-36 are implemented in open pull requests #10 to #20 (see STATUS.md); their text below is kept as the specification they were built against.
+
 IDs are stable; reference them in branch names and pull requests
 (`t01-blackscreen`, "Fixes T-01"). Acceptance criteria are the minimum; the
 reviewer may ask for more.
