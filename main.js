@@ -4,6 +4,10 @@ const fs = require('fs');
 const Store = require('electron-store');
 const marked = require('marked');
 const windowStateKeeper = require('electron-window-state');
+const { isHttpUrl, isRestorableUrl } = require('./lib/urls');
+const { compareVersions } = require('./lib/version');
+const { acceleratorMatches } = require('./lib/accelerator');
+const linuxAutostart = require('./lib/linux-autostart');
 
 // Take the single-instance lock before anything touches the profile. It used
 // to be requested inside whenReady(), after the settings store and the
@@ -22,16 +26,6 @@ process.on('uncaughtException', (error) => {
 process.on('unhandledRejection', (reason) => {
   console.error('Unhandled promise rejection in main process:', reason);
 });
-
-function isHttpUrl(url) {
-  if (typeof url !== 'string') return false;
-  try {
-    const { protocol } = new URL(url);
-    return protocol === 'https:' || protocol === 'http:';
-  } catch {
-    return false;
-  }
-}
 
 function openExternalSafe(url) {
   if (!isHttpUrl(url)) {
@@ -151,22 +145,10 @@ const UPDATE_CHECK_INTERVAL = 12 * 60 * 60 * 1000; // Check twice per day (every
 // that adds command-line flags), and overwriting it would silently change how
 // the app starts. Disabling removes the entry either way, because that is what
 // the user asked for.
-const LINUX_AUTOSTART_MARKER = 'X-Simplexity-Managed=true';
 
 function linuxAutoStartPath() {
   const configHome = process.env.XDG_CONFIG_HOME || path.join(app.getPath('home'), '.config');
   return path.join(configHome, 'autostart', 'simplexity-ai-app.desktop');
-}
-
-function linuxLaunchCommand() {
-  // Inside an AppImage execPath points into a temporary mount that changes on
-  // every launch; APPIMAGE is the stable path of the file itself.
-  const target = process.env.APPIMAGE || process.execPath;
-  // Desktop-entry Exec quoting: escape for the quoted argument first, then
-  // apply the string-level backslash escape on top, and double any % so it is
-  // not read as a field code.
-  const quoted = target.replace(/(["`$\\])/g, '\\$1').replace(/\\/g, '\\\\').replace(/%/g, '%%');
-  return `"${quoted}" --hidden`;
 }
 
 function configureLinuxAutoStart(enable) {
@@ -177,19 +159,7 @@ function configureLinuxAutoStart(enable) {
   }
   if (fs.existsSync(file)) return;
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, [
-    '[Desktop Entry]',
-    'Type=Application',
-    'Name=Simplexity AI',
-    'Comment=Start Simplexity AI in the system tray',
-    `Exec=${linuxLaunchCommand()}`,
-    'Icon=simplexity-ai-app',
-    'Terminal=false',
-    'X-GNOME-Autostart-enabled=true',
-    'X-KDE-autostart-after=panel',
-    LINUX_AUTOSTART_MARKER,
-    '',
-  ].join('\n'));
+  fs.writeFileSync(file, linuxAutostart.desktopEntry(process.env, process.execPath));
 }
 
 function configureAutoStart(enable) {
@@ -399,30 +369,6 @@ function registerShortcuts() {
 function suspendGlobalShortcuts() {
   globalShortcut.unregisterAll();
   shortcutsRegistered = false;
-}
-
-// Does a before-input-event input match an Electron accelerator string such
-// as "Control+1" or "CommandOrControl+Shift+W"?
-function acceleratorMatches(accelerator, input) {
-  const parts = String(accelerator).split('+').map((part) => part.trim().toLowerCase());
-  const key = parts.pop();
-  const has = (...names) => names.some((name) => parts.includes(name));
-  const cmdOrCtrl = has('commandorcontrol', 'cmdorctrl');
-  const want = {
-    control: has('control', 'ctrl') || (cmdOrCtrl && !isMac),
-    meta: has('command', 'cmd', 'super', 'meta') || (cmdOrCtrl && isMac),
-    alt: has('alt', 'option', 'altgr'),
-    shift: has('shift'),
-  };
-  if (want.control !== input.control || want.meta !== input.meta
-      || want.alt !== input.alt || want.shift !== input.shift) {
-    return false;
-  }
-  // Shift changes input.key ("1" becomes "!"), so letters and digits are
-  // compared by physical key code instead.
-  if (/^[a-z]$/.test(key)) return input.code === `Key${key.toUpperCase()}`;
-  if (/^[0-9]$/.test(key)) return input.code === `Digit${key}` || input.code === `Numpad${key}`;
-  return String(input.key).toLowerCase() === key;
 }
 
 // Window-level shortcuts, checked from before-input-event of the sidebar and
@@ -847,22 +793,6 @@ function adjustViewBounds() {
     if (process.platform === 'win32' && mainWindow.isVisible() && !mainWindow.isMinimized()) {
       mainWindow.webContents.invalidate();
     }
-  }
-}
-
-// Each tab remembers the page it was last on, so reopening the app puts you
-// back where you left off instead of dropping you on whatever perplexity.ai
-// happens to land on that week. Only perplexity.ai pages are restored, so a
-// stale or hostile stored value cannot send a tab somewhere unexpected.
-function isRestorableUrl(url) {
-  if (typeof url !== 'string') return false;
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== 'https:') return false;
-    const host = parsed.hostname.toLowerCase();
-    return host === 'perplexity.ai' || host.endsWith('.perplexity.ai');
-  } catch {
-    return false;
   }
 }
 
@@ -1544,19 +1474,6 @@ function performUpdateCheck(currentVersion, retryCount) {
   request.end();
 }
 
-function compareVersions(v1, v2) {
-  const parts1 = v1.split('.').map(Number);
-  const parts2 = v2.split('.').map(Number);
-
-  for (let i = 0; i < Math.max(parts1.length, parts2.length); i++) {
-    const part1 = parts1[i] || 0;
-    const part2 = parts2[i] || 0;
-
-    if (part1 > part2) return 1;
-    if (part1 < part2) return -1;
-  }
-  return 0;
-}
 
 function showUpdateWindow(latestVersion) {
   if (updateWindow) return;
