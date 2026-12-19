@@ -6,6 +6,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   switchAITool: (url) => ipcRenderer.send('switch-ai-tool', url),
   onPageLoading: (callback) => ipcRenderer.on('page-loading', (event, isLoading) => callback(isLoading)),
   onActiveTab: (callback) => ipcRenderer.on('active-tab', (event, tabId) => callback(tabId)),
+  // Window chrome: app-drawn traffic lights and the title bar
+  windowControl: (action) => ipcRenderer.send('window-control', action),
+  onWindowState: (callback) => ipcRenderer.on('window-state', (event, state) => callback(state)),
+  onPageTitle: (callback) => ipcRenderer.on('page-title', (event, title) => callback(title)),
   openSettings: () => ipcRenderer.send('open-settings'),
   getShortcuts: () => ipcRenderer.send('get-shortcuts'),
   onShortcutsReceived: (callback) => ipcRenderer.on('shortcuts', (event, shortcuts) => callback(shortcuts)),

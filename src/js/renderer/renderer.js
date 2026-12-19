@@ -500,6 +500,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
     
+    initWindowChrome();
     initNavigationButtons();
 
     initNotifications();
@@ -517,6 +518,45 @@ function closeSettings() {
 // The sidebar links used to carry inline onclick handlers as well as these
 // listeners, so every click sent its IPC message twice: two tab switches, two
 // refresh loads (the first aborted), settings opened and then refocused.
+// Window chrome: body classes from the main process, app-drawn traffic
+// lights, and the page title in the title bar.
+function initWindowChrome() {
+  const api = window.electronAPI;
+  if (!api || !api.onWindowState || !document.getElementById('traffic-lights')) return;
+  const body = document.body;
+
+  api.onWindowState((state) => {
+    body.classList.remove('chrome-mac', 'chrome-custom', 'chrome-system');
+    body.classList.add(`chrome-${state.chrome}`);
+    body.classList.toggle('window-inactive', !state.focused);
+    body.classList.toggle('window-maximized', !!state.maximized);
+    body.classList.toggle('window-fullscreen', !!state.fullScreen);
+    const zoom = document.querySelector('.light.zoom');
+    if (zoom) zoom.setAttribute('aria-label', state.fullScreen ? 'Exit Full Screen' : 'Enter Full Screen');
+  });
+
+  api.onPageTitle((title) => {
+    const el = document.getElementById('window-title');
+    if (!el) return;
+    const clean = String(title || '').replace(/\s*[|\-–]\s*Perplexity\s*$/i, '').trim();
+    el.textContent = clean && !/^perplexity$/i.test(clean) ? clean : 'Simplexity AI';
+  });
+
+  for (const button of document.querySelectorAll('#traffic-lights .light')) {
+    button.addEventListener('click', (event) => {
+      let action = button.dataset.action;
+      // Option/Alt-click on green zooms (maximize) instead of full screen.
+      if (action === 'fullscreen' && event.altKey) action = 'zoom';
+      api.windowControl(action);
+    });
+  }
+
+  // Show the zoom symbol while Alt is held, like Option on the Mac.
+  window.addEventListener('keydown', (e) => { if (e.key === 'Alt') body.classList.add('alt-held'); });
+  window.addEventListener('keyup', (e) => { if (e.key === 'Alt') body.classList.remove('alt-held'); });
+  window.addEventListener('blur', () => body.classList.remove('alt-held'));
+}
+
 function initNavigationButtons() {
   // Mark the tab that is showing, like the selected row of a Mac sidebar.
   if (window.electronAPI.onActiveTab) {

@@ -8,6 +8,24 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <!-- Title bar (macOS and Linux with app-drawn chrome; hidden otherwise).
+       The traffic lights sit over the sidebar, the title over the content. -->
+  <div id="titlebar-sidebar" class="titlebar-drag">
+    <div id="traffic-lights" role="group" aria-label="Window">
+      <button class="light close" data-action="close" aria-label="Close" tabindex="-1">
+        <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3.5l5 5M8.5 3.5l-5 5"/></svg>
+      </button>
+      <button class="light minimize" data-action="minimize" aria-label="Minimize" tabindex="-1">
+        <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 6h6"/></svg>
+      </button>
+      <button class="light zoom" data-action="fullscreen" aria-label="Enter Full Screen" tabindex="-1">
+        <svg viewBox="0 0 12 12" aria-hidden="true"><path class="fs-in" d="M3.2 6.8V8.8H5.2M8.8 5.2V3.2H6.8"/><path class="zoom" d="M6 3.3v5.4M3.3 6h5.4"/></svg>
+      </button>
+    </div>
+  </div>
+  <header id="titlebar" class="titlebar-drag">
+    <div id="window-title">Simplexity AI</div>
+  </header>
   <div id="container">
     <!-- Sidebar -->
     <nav id="sidebar">

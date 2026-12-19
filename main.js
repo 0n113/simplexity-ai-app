@@ -53,6 +53,41 @@ function appearance() {
   return nativeTheme.shouldUseDarkColors ? APPEARANCE.dark : APPEARANCE.light;
 }
 
+function windowChromeOptions() {
+  if (CHROME.kind === 'mac') {
+    return {
+      titleBarStyle: 'hiddenInset',
+      // Lights vertically centred in the 38 px bar, ~12 px from the edge.
+      trafficLightPosition: { x: 12, y: 12 },
+      vibrancy: 'sidebar',
+      visualEffectState: 'followWindow',
+    };
+  }
+  if (CHROME.kind === 'custom') {
+    // Transparent so the page can round the window's corners (10 px, Sequoia);
+    // KWin only rounds and shadows windows that it decorates itself.
+    return { frame: false, transparent: true, backgroundColor: '#00000000' };
+  }
+  return { backgroundColor: appearance().window, autoHideMenuBar: true };
+}
+
+// Tell the sidebar page how to draw the window chrome right now.
+function sendWindowState() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  sendToMainWindow('window-state', {
+    chrome: CHROME.kind,
+    focused: mainWindow.isFocused(),
+    maximized: mainWindow.isMaximized(),
+    fullScreen: mainWindow.isFullScreen(),
+  });
+  // Round the page's corners only while the window itself has round corners.
+  const view = views[activeTabId] || currentView;
+  if (view && !view.webContents.isDestroyed() && CHROME.radius) {
+    const square = mainWindow.isMaximized() || mainWindow.isFullScreen();
+    view.setBorderRadius(square ? 0 : CHROME.radius);
+  }
+}
+
 // The desktop's accent colour as "#RRGGBB", or null to keep the stylesheet's
 // Sequoia blue.
 function systemAccentColor() {
@@ -81,7 +116,9 @@ nativeTheme.on('updated', () => {
   const colors = appearance();
   for (const win of BrowserWindow.getAllWindows()) {
     if (win.isDestroyed()) continue;
-    win.setBackgroundColor(win === mainWindow ? colors.window : colors.panel);
+    if (!(win === mainWindow && CHROME.kind !== 'system')) {
+      win.setBackgroundColor(win === mainWindow ? colors.window : colors.panel);
+    }
     applyAccent(win.webContents);
   }
   for (const view of Object.values(views)) {
@@ -166,6 +203,20 @@ const tabHome = (tabId) => (TABS.find((tab) => tab.id === tabId) || TABS[0]).hom
 
 let views = {};
 let activeTabId = DEFAULT_TAB_ID;
+
+// Window chrome (MACOS_UX.md "Main window"). macOS: hidden-inset title bar
+// with the system traffic lights over the sidebar. Linux: frameless window
+// with app-drawn traffic lights (the maintainer's decision), unless the user
+// turns on "Use system title bar". Windows keeps its native frame.
+// The layout is fixed at window creation, so changing the setting needs a
+// restart.
+const CHROME = (() => {
+  const linuxCustom = process.platform === 'linux' && settings.get('useSystemTitleBar', false) !== true;
+  if (process.platform === 'darwin') return { kind: 'mac', sidebar: 76, titleBar: 38, radius: 0 };
+  if (linuxCustom) return { kind: 'custom', sidebar: 76, titleBar: 38, radius: 10 };
+  return { kind: 'system', sidebar: 60, titleBar: 0, radius: 0 };
+})();
+
 let findBarOpen = false;
 let tray = null;
 let trayContextMenu = null;
@@ -784,11 +835,19 @@ function createWindow() {
       enableBlinkFeatures: 'PaintHolding',
       backgroundThrottling: true
     },
-    backgroundColor: appearance().window,
-    autoHideMenuBar: true
+    minWidth: 640,
+    minHeight: 480,
+    ...windowChromeOptions(),
   });
 
   mainWindowState.manage(mainWindow);
+
+  for (const event of ['focus', 'blur', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'restore']) {
+    mainWindow.on(event, () => {
+      sendWindowState();
+      adjustViewBounds();
+    });
+  }
 
   // Application menu with Find and Zoom accelerators (menu bar hidden, accelerators still work)
   Menu.setApplicationMenu(buildAppMenu());
@@ -806,6 +865,7 @@ function createWindow() {
   mainWindow.webContents.on('did-finish-load', () => {
     notificationManager.updateBadge();
     if (activeTabId) sendToMainWindow('active-tab', activeTabId);
+    sendWindowState();
 
     // After a sidebar renderer crash index.html reloads; keep the tabs that
     // already exist instead of redoing the whole startup sequence.
@@ -922,15 +982,16 @@ function loadDefaultAI() {
 function adjustViewBounds() {
   if (currentView && mainWindow) {
     const bounds = mainWindow.getContentBounds();
-    const sidebarWidth = 60;
-    const findBarHeight = findBarOpen ? 36 : 0;
+    const sidebarWidth = CHROME.sidebar;
+    const titleBar = mainWindow.isFullScreen() ? 0 : CHROME.titleBar;
+    const top = titleBar + (findBarOpen ? 36 : 0);
 
-    const viewWidth = Math.max(bounds.width - sidebarWidth, 500);
-    const viewHeight = Math.max(bounds.height - findBarHeight, 400);
+    const viewWidth = Math.max(bounds.width - sidebarWidth, 400);
+    const viewHeight = Math.max(bounds.height - top, 300);
 
     currentView.setBounds({
       x: sidebarWidth,
-      y: findBarHeight,
+      y: top,
       width: viewWidth,
       height: viewHeight,
     });
@@ -1296,6 +1357,10 @@ function switchView(target) {
       if (views[activeTabId] === viewRef) sendToMainWindow('page-loading', true);
     });
 
+    viewRef.webContents.on('page-title-updated', (_event, title) => {
+      if (views[activeTabId] === viewRef) sendToMainWindow('page-title', title);
+    });
+
     viewRef.webContents.on('did-stop-loading', () => {
       if (views[activeTabId] === viewRef) sendToMainWindow('page-loading', false);
     });
@@ -1304,6 +1369,8 @@ function switchView(target) {
   mainWindow.contentView.addChildView(currentView);
   adjustViewBounds();
   sendToMainWindow('active-tab', activeTabId);
+  sendWindowState();
+  sendToMainWindow('page-title', currentView.webContents.getTitle());
   // Switching tabs should hand the caret to the page you switched to. A new
   // view has not loaded yet, so did-finish-load covers that case instead.
   if (!currentView.webContents.isLoading()) setTimeout(focusComposer, 50);
@@ -1692,6 +1759,19 @@ app.on('second-instance', (event, commandLine, workingDirectory) => {
       
       setTimeout(() => adjustViewBounds(), 100);
     }
+  }
+});
+
+// App-drawn traffic lights (Linux). Green = full screen in its own Space, as
+// in Sequoia and in the p16 KWin; Option/Alt+click on green = zoom.
+ipcMain.on('window-control', (event, action) => {
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) return;
+  if (action === 'close') mainWindow.close();
+  else if (action === 'minimize') mainWindow.minimize();
+  else if (action === 'fullscreen') mainWindow.setFullScreen(!mainWindow.isFullScreen());
+  else if (action === 'zoom') {
+    if (mainWindow.isMaximized()) mainWindow.unmaximize();
+    else mainWindow.maximize();
   }
 });
 

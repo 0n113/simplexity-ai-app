@@ -199,3 +199,165 @@
   background-color: var(--hover-bg);
   color: var(--label);
 }
+
+/* ---------------------------------------------------------------------------
+   Window chrome (MACOS_UX.md "Main window"). body.chrome-mac / chrome-custom
+   are set from the main process ('window-state'); chrome-system keeps the
+   old layout under a native frame.
+   ------------------------------------------------------------------------ */
+
+#titlebar, #titlebar-sidebar { display: none; }
+
+body.chrome-mac, body.chrome-custom {
+  --sidebar-width: 76px;
+}
+
+body.chrome-mac #sidebar, body.chrome-custom #sidebar {
+  width: var(--sidebar-width);
+  padding-top: calc(38px + 8px);
+}
+
+body.chrome-mac #titlebar, body.chrome-custom #titlebar,
+body.chrome-custom #titlebar-sidebar, body.chrome-mac #titlebar-sidebar {
+  display: flex;
+  position: fixed;
+  top: 0;
+  height: 38px;
+  z-index: 2000;
+  align-items: center;
+}
+
+/* Over the sidebar: same material as the sidebar, holds the lights. */
+#titlebar-sidebar {
+  left: 0;
+  width: var(--sidebar-width);
+  background: var(--sidebar-bg);
+  padding-left: 12px;
+}
+
+/* Over the content: compact toolbar with the page title, centred. */
+#titlebar {
+  left: var(--sidebar-width);
+  right: 0;
+  justify-content: center;
+  background: var(--toolbar-bg);
+  border-bottom: 1px solid var(--separator);
+}
+
+#window-title {
+  font-size: var(--text-headline);
+  font-weight: var(--weight-semibold);
+  color: var(--label);
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body.window-inactive #window-title { color: var(--label-secondary); }
+
+.titlebar-drag { -webkit-app-region: drag; user-select: none; }
+#traffic-lights, #traffic-lights * { -webkit-app-region: no-drag; }
+
+body.chrome-mac #content, body.chrome-custom #content {
+  margin-top: 38px;
+}
+
+/* macOS draws its own lights; the space stays free. */
+body.chrome-mac #traffic-lights { visibility: hidden; }
+
+/* App-drawn lights (Linux): p16-setup dateien/gtk-4.0/ampel.css and
+   docs/macos-masse.md: Ø 12 px, 20 px centre to centre, symbols on hover,
+   grey when the window is in the background. */
+#traffic-lights {
+  display: flex;
+  gap: 8px;
+}
+
+.light {
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+  display: grid;
+  place-items: center;
+  cursor: default;
+}
+
+.light.close { background: var(--light-close); }
+.light.minimize { background: var(--light-minimize); }
+.light.zoom { background: var(--light-zoom); }
+
+.light svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.55);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+
+#traffic-lights:hover .light svg { opacity: 1; }
+.light.zoom .zoom { display: none; }
+body.alt-held .light.zoom .zoom { display: inline; }
+body.alt-held .light.zoom .fs-in { display: none; }
+.light:active { filter: brightness(0.85); }
+
+body.window-inactive #traffic-lights:not(:hover) .light {
+  background: var(--light-inactive);
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+}
+
+/* Linux app-drawn chrome: the window itself is transparent, the page draws
+   the rounded corners (10 px) and a hairline edge. Square when maximized or
+   in full screen, as on the Mac. */
+body.chrome-custom {
+  background: transparent;
+}
+
+body.chrome-custom #container,
+body.chrome-custom #titlebar,
+body.chrome-custom #titlebar-sidebar {
+  background-clip: padding-box;
+}
+
+html:has(body.chrome-custom) {
+  background: transparent;
+}
+
+body.chrome-custom::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  border-radius: var(--radius-window);
+  box-shadow: inset 0 0 0 1px var(--control-border);
+  pointer-events: none;
+  z-index: 3000;
+}
+
+body.chrome-custom {
+  border-radius: var(--radius-window);
+  overflow: hidden;
+  background: var(--window-bg);
+}
+
+body.chrome-custom.window-maximized,
+body.chrome-custom.window-fullscreen {
+  border-radius: 0;
+}
+
+body.chrome-custom.window-maximized::after,
+body.chrome-custom.window-fullscreen::after {
+  display: none;
+}
+
+/* Full screen: no title bar strip, as on the Mac (it slides in on hover
+   there; here it simply stays hidden). */
+body.window-fullscreen #titlebar,
+body.window-fullscreen #titlebar-sidebar { display: none; }
+body.window-fullscreen #content { margin-top: 0; }
+body.window-fullscreen #sidebar { padding-top: 10px; }
