@@ -532,7 +532,8 @@ function initWindowChrome() {
     body.classList.toggle('window-maximized', !!state.maximized);
     body.classList.toggle('window-fullscreen', !!state.fullScreen);
     const zoom = document.querySelector('.light.zoom');
-    if (zoom) zoom.setAttribute('aria-label', state.fullScreen ? 'Exit Full Screen' : 'Enter Full Screen');
+    const t = (key) => (window.i18n ? window.i18n.t(key) : key);
+    if (zoom) zoom.setAttribute('aria-label', t(state.fullScreen ? 'lights.exitFullScreen' : 'lights.fullScreen'));
   });
 
   api.onPageTitle((title) => {

@@ -12,13 +12,13 @@
        The traffic lights sit over the sidebar, the title over the content. -->
   <div id="titlebar-sidebar" class="titlebar-drag">
     <div id="traffic-lights" role="group" aria-label="Window">
-      <button class="light close" data-action="close" aria-label="Close" tabindex="-1">
+      <button class="light close" data-action="close" data-i18n-aria-label="lights.close" tabindex="-1">
         <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3.5l5 5M8.5 3.5l-5 5"/></svg>
       </button>
-      <button class="light minimize" data-action="minimize" aria-label="Minimize" tabindex="-1">
+      <button class="light minimize" data-action="minimize" data-i18n-aria-label="lights.minimize" tabindex="-1">
         <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 6h6"/></svg>
       </button>
-      <button class="light zoom" data-action="fullscreen" aria-label="Enter Full Screen" tabindex="-1">
+      <button class="light zoom" data-action="fullscreen" data-i18n-aria-label="lights.fullScreen" tabindex="-1">
         <svg viewBox="0 0 12 12" aria-hidden="true"><path class="fs-in" d="M3.2 6.8V8.8H5.2M8.8 5.2V3.2H6.8"/><path class="zoom" d="M6 3.3v5.4M3.3 6h5.4"/></svg>
       </button>
     </div>
@@ -30,27 +30,27 @@
     <!-- Sidebar -->
     <nav id="sidebar">
 
-<a href="#" class="menu-item" id="notification-button">
+<a href="#" class="menu-item" id="notification-button" data-i18n-aria-label="sidebar.notifications">
   <div class="notification-icon-container">
-    <img src="./assets/icons/svg/notification-icon.svg" alt="Notifications" title="Notifications"/>
+    <img src="./assets/icons/svg/notification-icon.svg" alt="" data-i18n-title="sidebar.notifications"/>
     <div id="notification-badge" class="notification-badge" style="display:none;">0</div>
   </div>
 </a>
 <div class="sidebar-separator" style="background-color: var(--separator); height: 1px; width: 28px; margin: 4px 0 12px;"></div>
-      <a href="#" class="menu-item" id="tab1-button">
-        <img src="./assets/icons/svg/perplexity-ai-icon.svg" alt="AI Search" title="AI Search"/>
+      <a href="#" class="menu-item" id="tab1-button" data-i18n-aria-label="sidebar.search">
+        <img src="./assets/icons/svg/perplexity-ai-icon.svg" alt="" data-i18n-title="sidebar.search"/>
       </a>
-      <a href="#" class="menu-item" id="tab2-button">
-        <img src="./assets/icons/svg/ai-icon.svg" alt="Second Tab" title="Second Tab (separate Perplexity workspace)"/>
+      <a href="#" class="menu-item" id="tab2-button" data-i18n-aria-label="sidebar.secondTab">
+        <img src="./assets/icons/svg/ai-icon.svg" alt="" data-i18n-title="sidebar.secondTab"/>
       </a>
-      <a href="#" class="menu-item" id="refresh-button">
-        <img src="./assets/icons/svg/refresh-icon.svg" alt="Refresh" title="Refresh"/>
+      <a href="#" class="menu-item" id="refresh-button" data-i18n-aria-label="sidebar.reload">
+        <img src="./assets/icons/svg/refresh-icon.svg" alt="" data-i18n-title="sidebar.reload"/>
       </a>
       <!-- Spacer -->
       <div class="spacer"></div>
       <!-- Settings Button -->
-      <a href="#" class="menu-item" id="settings-button">
-        <img src="./assets/icons/svg/settings-icon.svg" alt="Settings" title="Settings"/>
+      <a href="#" class="menu-item" id="settings-button" data-i18n-aria-label="sidebar.settings">
+        <img src="./assets/icons/svg/settings-icon.svg" alt="" data-i18n-title="sidebar.settings"/>
       </a>
     </nav>
     <!-- Content -->
@@ -63,11 +63,11 @@
       </div>
       <!-- Find Bar -->
       <div id="find-bar">
-        <input type="text" id="find-input" placeholder="Find in page..." autocomplete="off" />
+        <input type="text" id="find-input" data-i18n-placeholder="find.placeholder" autocomplete="off" />
         <span id="find-matches">0 / 0</span>
-        <button id="find-prev" title="Previous match">&#9650;</button>
-        <button id="find-next" title="Next match">&#9660;</button>
-        <button id="find-close" title="Close">&times;</button>
+        <button id="find-prev" data-i18n-title="find.previous">&#9650;</button>
+        <button id="find-next" data-i18n-title="find.next">&#9660;</button>
+        <button id="find-close" data-i18n-title="find.done">&times;</button>
       </div>
     </div>
   </div>
@@ -82,6 +82,7 @@
     </div>
   </div>
 
+  <script src="./src/js/renderer/i18n-apply.js"></script>
   <script src="./src/js/renderer/renderer.js"></script>
 </body>
 </html>

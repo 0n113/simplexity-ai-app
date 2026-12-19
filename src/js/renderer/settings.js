@@ -3,18 +3,19 @@
 // macOS keyboard-shortcut field.
 (() => {
   const api = window.electronAPI;
+  const t = (key, vars) => (window.i18n ? window.i18n.t(key, vars) : key);
   const $ = (id) => document.getElementById(id);
 
   const SHORTCUT_ROWS = {
     window: [
-      ['perplexityAI', 'Show Search'],
-      ['secondTab', 'Show Second Tab'],
-      ['sendToTray', 'Hide Window'],
+      ['perplexityAI', 'shortcut.showSearch'],
+      ['secondTab', 'shortcut.showSecondTab'],
+      ['sendToTray', 'shortcut.hideWindow'],
     ],
     global: [
-      ['restoreApp', 'Show Simplexity'],
-      ['quickSearch', 'Search Selected Text'],
-      ['customPrefixSearch', 'Search with Prefix…'],
+      ['restoreApp', 'shortcut.showApp'],
+      ['quickSearch', 'shortcut.searchSelection'],
+      ['customPrefixSearch', 'shortcut.searchPrefix'],
     ],
   };
 
@@ -59,7 +60,8 @@
     for (const [group, rows] of Object.entries(SHORTCUT_ROWS)) {
       const container = $(`shortcuts-${group}`);
       container.textContent = '';
-      for (const [name, label] of rows) {
+      for (const [name, labelKey] of rows) {
+        const label = t(labelKey);
         const row = document.createElement('div');
         row.className = 'row';
         row.innerHTML = `
@@ -69,7 +71,7 @@
             <input type="checkbox" class="switch" id="toggle-${name}" aria-label="">
           </div>`;
         row.querySelector('label').textContent = label;
-        row.querySelector('.switch').setAttribute('aria-label', `${label} enabled`);
+        row.querySelector('.switch').setAttribute('aria-label', t('shortcut.enabled', { name: label }));
         container.appendChild(row);
 
         const recorder = row.querySelector('.recorder');
@@ -105,11 +107,11 @@
         recorder.classList.toggle('conflict', !!clash);
         conflict = conflict || !!clash;
         if (recording !== name) {
-          recorder.textContent = data.key ? await api.formatShortcut(data.key) : 'Record Shortcut';
+          recorder.textContent = data.key ? await api.formatShortcut(data.key) : t('shortcut.record');
         }
       }
     }
-    $('shortcut-warning').textContent = conflict ? 'Two actions use the same shortcut. Change one of them.' : '';
+    $('shortcut-warning').textContent = conflict ? t('shortcut.conflict') : '';
     return !conflict;
   }
 
@@ -118,7 +120,7 @@
     recording = name;
     const recorder = $(`rec-${name}`);
     recorder.classList.add('recording');
-    recorder.textContent = 'Type Shortcut';
+    recorder.textContent = t('shortcut.type');
     recorder.focus();
   }
 
@@ -163,7 +165,7 @@
       }
       const accelerator = acceleratorFrom(event);
       if (!accelerator) {
-        $('shortcut-warning').textContent = 'A shortcut needs at least one modifier key.';
+        $('shortcut-warning').textContent = t('shortcut.needsModifier');
         return;
       }
       shortcuts[recording] = { key: accelerator, enabled: true };
@@ -228,7 +230,7 @@
     const chosen = Array.isArray(data.sidebarShortcuts) ? data.sidebarShortcuts : [];
     document.querySelectorAll('.sidebar-shortcut').forEach((box) => { box.checked = chosen.includes(box.value); });
     // The send key is labelled the way the keyboard is.
-    $('toggle-ctrlEnterToSend').closest('.row').querySelector('.send-key').textContent = await api.formatShortcut('CmdOrCtrl+Return');
+    $('send-key-label').textContent = t('settings.sendKey', { key: await api.formatShortcut('CmdOrCtrl+Return') });
     await refreshShortcuts();
   });
 
@@ -249,6 +251,6 @@
   let initial = 'general';
   try { initial = localStorage.getItem('settings-pane') || 'general'; } catch {}
   showPane(document.querySelector(`.pane-button[data-pane="${initial}"]`) ? initial : 'general');
-  api.getAppVersion().then((v) => { $('app-version').textContent = `Version ${v}`; });
+  api.getAppVersion().then((v) => { $('app-version').textContent = t('settings.version', { version: v }); });
   api.getSettings();
 })();
