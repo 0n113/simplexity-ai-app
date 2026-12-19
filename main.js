@@ -612,6 +612,158 @@ function configureAppForBetterPerformance() {
   // Chromium's defaults are tuned per machine and are the stable choice.
 }
 
+// The application menu, laid out like a Sequoia app (MACOS_UX.md, "Menus").
+// On macOS it is the global menu bar; on Linux the bar stays hidden, and the
+// same shortcuts are handled from before-input-event (handleStandardShortcut),
+// because menu accelerators do not reach the tab views there.
+function activeView() {
+  return views[activeTabId] || currentView || null;
+}
+
+function zoomActiveView(delta) {
+  const view = activeView();
+  if (!view || view.webContents.isDestroyed()) return;
+  const contents = view.webContents;
+  contents.setZoomLevel(delta === 0 ? 0 : contents.getZoomLevel() + delta);
+}
+
+// "Close Window" (⌘W): a Mac app keeps running without its window. With
+// "Close to Tray" on that is exactly hiding; otherwise go through the normal
+// close path, which quits.
+function closeMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.close();
+}
+
+function newSearch() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (!mainWindow.isVisible()) mainWindow.show();
+  switchView(DEFAULT_TAB_ID);
+  const view = activeView();
+  if (view) loadInView(view, tabHome(DEFAULT_TAB_ID));
+}
+
+function toggleFindBar() {
+  sendToMainWindow('toggle-find-bar');
+}
+
+function quitApp() {
+  app.isQuitting = true;
+  app.quit();
+}
+
+function buildAppMenu() {
+  const appName = 'Simplexity AI';
+  const template = [];
+  if (isMac) {
+    template.push({
+      label: appName,
+      submenu: [
+        { role: 'about', label: `About ${appName}` },
+        { type: 'separator' },
+        { label: 'Settings…', accelerator: 'Cmd+,', click: () => openSettingsWindow() },
+        { type: 'separator' },
+        { role: 'services' },
+        { type: 'separator' },
+        { role: 'hide', label: `Hide ${appName}` },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
+        { type: 'separator' },
+        { label: `Quit ${appName}`, accelerator: 'Cmd+Q', click: quitApp },
+      ],
+    });
+  }
+  template.push(
+    {
+      label: 'File',
+      submenu: [
+        { label: 'New Search', accelerator: 'CmdOrCtrl+N', click: newSearch },
+        { type: 'separator' },
+        { label: 'Close Window', accelerator: 'CmdOrCtrl+W', click: closeMainWindow },
+        ...(isMac ? [] : [
+          { type: 'separator' },
+          { label: 'Settings…', accelerator: 'Ctrl+,', click: () => openSettingsWindow() },
+          { type: 'separator' },
+          { label: 'Quit', accelerator: 'Ctrl+Q', click: quitApp },
+        ]),
+      ],
+    },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        ...(isMac ? [{ role: 'pasteAndMatchStyle' }] : []),
+        { role: 'selectAll' },
+        { type: 'separator' },
+        { label: 'Find…', accelerator: 'CmdOrCtrl+F', click: toggleFindBar },
+      ],
+    },
+    {
+      label: 'View',
+      submenu: [
+        { label: 'Reload Page', accelerator: 'CmdOrCtrl+R', click: () => switchView('refresh') },
+        { type: 'separator' },
+        { label: 'Actual Size', accelerator: 'CmdOrCtrl+0', click: () => zoomActiveView(0) },
+        { label: 'Zoom In', accelerator: 'CmdOrCtrl+=', click: () => zoomActiveView(0.5) },
+        { label: 'Zoom Out', accelerator: 'CmdOrCtrl+-', click: () => zoomActiveView(-0.5) },
+        { type: 'separator' },
+        { role: 'togglefullscreen' },
+      ],
+    },
+    {
+      label: 'Window',
+      submenu: [
+        { role: 'minimize' },
+        { role: 'zoom' },
+        { type: 'separator' },
+        { label: 'Search', accelerator: 'CmdOrCtrl+1', click: () => switchView('tab1') },
+        { label: 'Second Tab', accelerator: 'CmdOrCtrl+2', click: () => switchView('tab2') },
+        ...(isMac ? [{ type: 'separator' }, { role: 'front' }] : []),
+      ],
+    },
+    {
+      role: 'help',
+      submenu: [
+        { label: 'Simplexity AI on GitHub', click: () => openExternalSafe(`https://github.com/${UPDATE_REPO}`) },
+        { label: 'Release Notes', click: () => openExternalSafe(`https://github.com/${UPDATE_REPO}/releases`) },
+        { label: 'Report an Issue', click: () => openExternalSafe(`https://github.com/${UPDATE_REPO}/issues`) },
+        { type: 'separator' },
+        { label: 'Support the Original Project', click: () => openExternalSafe('https://donate.inulute.com') },
+      ],
+    },
+  );
+  return Menu.buildFromTemplate(template);
+}
+
+// Standard shortcuts that the menu cannot deliver on Linux (see above).
+// Returns true when the key press was used. macOS gets them from the menu bar.
+const STANDARD_SHORTCUTS = [
+  ['CmdOrCtrl+,', () => openSettingsWindow()],
+  ['CmdOrCtrl+N', newSearch],
+  ['CmdOrCtrl+W', closeMainWindow],
+  ['CmdOrCtrl+Q', quitApp],
+  ['CmdOrCtrl+R', () => switchView('refresh')],
+  ['F5', () => switchView('refresh')],
+  ['F11', () => mainWindow && mainWindow.setFullScreen(!mainWindow.isFullScreen())],
+];
+
+function handleStandardShortcut(event, input) {
+  if (isMac || input.type !== 'keyDown' || input.isAutoRepeat) return false;
+  for (const [accelerator, action] of STANDARD_SHORTCUTS) {
+    if (acceleratorMatches(accelerator, input)) {
+      event.preventDefault();
+      action();
+      return true;
+    }
+  }
+  return false;
+}
+
 function createWindow() {
   let mainWindowState = windowStateKeeper({
     defaultWidth: 1200,
@@ -639,72 +791,16 @@ function createWindow() {
   mainWindowState.manage(mainWindow);
 
   // Application menu with Find and Zoom accelerators (menu bar hidden, accelerators still work)
-  const appMenu = Menu.buildFromTemplate([
-    {
-      label: 'Edit',
-      submenu: [
-        { label: 'Undo', accelerator: 'CmdOrCtrl+Z', role: 'undo' },
-        { label: 'Redo', accelerator: 'CmdOrCtrl+Shift+Z', role: 'redo' },
-        { type: 'separator' },
-        { label: 'Cut', accelerator: 'CmdOrCtrl+X', role: 'cut' },
-        { label: 'Copy', accelerator: 'CmdOrCtrl+C', role: 'copy' },
-        { label: 'Paste', accelerator: 'CmdOrCtrl+V', role: 'paste' },
-        { label: 'Select All', accelerator: 'CmdOrCtrl+A', role: 'selectAll' },
-        { type: 'separator' },
-        {
-          label: 'Find',
-          accelerator: 'CmdOrCtrl+F',
-          click: () => {
-            if (mainWindow && !mainWindow.isDestroyed()) {
-              mainWindow.webContents.send('toggle-find-bar');
-            }
-          }
-        }
-      ]
-    },
-    {
-      label: 'View',
-      submenu: [
-        {
-          label: 'Zoom In',
-          accelerator: 'CmdOrCtrl+=',
-          click: () => {
-            if (currentView) {
-              const current = currentView.webContents.getZoomLevel();
-              currentView.webContents.setZoomLevel(current + 0.5);
-            }
-          }
-        },
-        {
-          label: 'Zoom Out',
-          accelerator: 'CmdOrCtrl+-',
-          click: () => {
-            if (currentView) {
-              const current = currentView.webContents.getZoomLevel();
-              currentView.webContents.setZoomLevel(current - 0.5);
-            }
-          }
-        },
-        { type: 'separator' },
-        {
-          label: 'Reset Zoom',
-          accelerator: 'CmdOrCtrl+0',
-          click: () => {
-            if (currentView) {
-              currentView.webContents.setZoomLevel(0);
-            }
-          }
-        }
-      ]
-    }
-  ]);
-  Menu.setApplicationMenu(appMenu);
+  Menu.setApplicationMenu(buildAppMenu());
   mainWindow.setMenuBarVisibility(false);
 
   mainWindow.loadFile('index.html').catch(console.error);
 
   // Window shortcuts (Ctrl+1 and so on) also work while the sidebar has focus.
-  mainWindow.webContents.on('before-input-event', handleWindowShortcut);
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (handleWindowShortcut(event, input)) return;
+    handleStandardShortcut(event, input);
+  });
 
   let sidebarLoadedOnce = false;
   mainWindow.webContents.on('did-finish-load', () => {
@@ -1096,6 +1192,7 @@ function switchView(target) {
     viewRef.webContents.on('before-input-event', (event, input) => {
       if (input.type !== 'keyDown') return;
       if (handleWindowShortcut(event, input)) return;
+      if (handleStandardShortcut(event, input)) return;
 
       const key = input.key.toLowerCase();
 
@@ -1291,6 +1388,13 @@ function trimIdleTabs() {
 
 app.whenReady().then(() => {
   setInterval(trimIdleTabs, MEMORY_CHECK_INTERVAL);
+  // macOS "About Simplexity AI" panel (the version used to sit in the sidebar).
+  app.setAboutPanelOptions({
+    applicationName: 'Simplexity AI',
+    applicationVersion: app.getVersion(),
+    copyright: 'Unofficial Perplexity desktop app. GPL-3.0. Fork of inulute/simplexity-ai-app.',
+    website: 'https://github.com/0n113/simplexity-ai-app',
+  });
 });
 
 app.on('child-process-gone', (event, details) => {
@@ -1887,8 +1991,12 @@ function openSettingsWindow() {
     })
     .catch(console.error);
 
-  settingsWindow.on('closed', () => {
-    settingsWindow = null;
+  // close-settings clears settingsWindow at once and closes the window 100 ms
+  // later. If Settings is reopened in between, this 'closed' event belongs to
+  // the old window and must not clear the reference to the new one.
+  const thisWindow = settingsWindow;
+  thisWindow.on('closed', () => {
+    if (settingsWindow === thisWindow) settingsWindow = null;
     reattachShortcuts();
   });
 }

@@ -114,6 +114,26 @@ try {
     await until('settings gone', async () => !(await evalMain(`require('electron').BrowserWindow.getAllWindows().some(w => !w.isDestroyed() && w.webContents.getURL().endsWith('settings.html') && w.isVisible())`)));
   });
 
+  if (process.platform !== 'darwin') {
+    // On macOS these come from the global menu bar, which synthetic key events
+    // do not reach; elsewhere the app handles them itself.
+    await step('standard shortcuts: Ctrl+, Ctrl+R Ctrl+W', async () => {
+      await evalMain(KEY(tab1, ','));
+      await until('settings opened by Ctrl+,', () => evalMain(`require('electron').BrowserWindow.getAllWindows().some(w => w.webContents.getURL().endsWith('settings.html') && w.isVisible())`));
+      await evalMain(`(() => { const { ipcMain } = require('electron'); ipcMain.emit('close-settings', { sender: ${WIN}.webContents }); return true; })()`);
+      await until('settings closed', async () => !(await evalMain(`require('electron').BrowserWindow.getAllWindows().some(w => !w.isDestroyed() && w.webContents.getURL().endsWith('settings.html') && w.isVisible())`)));
+
+      await evalMain(`(() => { const wc = require('electron').webContents.fromId(${tab1}); globalThis.__smokeReload = false; wc.once('did-start-navigation', () => { globalThis.__smokeReload = true; }); return true; })()`);
+      await evalMain(KEY(tab1, 'r'));
+      await until('Ctrl+R reloads the tab', () => evalMain('globalThis.__smokeReload === true'), 10000);
+
+      await evalMain(`${WIN}.show()`);
+      await until('window shown', () => evalMain(`${WIN}.isVisible()`));
+      await evalMain(KEY(tab1, 'w'));
+      await until('Ctrl+W hides the window (close to tray)', async () => !(await evalMain(`${WIN}.isVisible()`)), 10000);
+    });
+  }
+
   await step('the app quits cleanly', async () => {
     await evalMain(`(() => { const { app } = require('electron'); app.isQuitting = true; setTimeout(() => app.quit(), 50); return true; })()`).catch(() => {});
     const start = Date.now();
