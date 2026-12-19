@@ -7,7 +7,7 @@
 }
 
 body {
-  font-family: 'Segoe UI', Tahoma, sans-serif;
+  font-family: var(--font);
   color: #d1d5db;
   background-color: #1e1e1e;
   display: flex;

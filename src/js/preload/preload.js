@@ -5,6 +5,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('electronAPI', {
   switchAITool: (url) => ipcRenderer.send('switch-ai-tool', url),
   onPageLoading: (callback) => ipcRenderer.on('page-loading', (event, isLoading) => callback(isLoading)),
+  onActiveTab: (callback) => ipcRenderer.on('active-tab', (event, tabId) => callback(tabId)),
   openSettings: () => ipcRenderer.send('open-settings'),
   getShortcuts: () => ipcRenderer.send('get-shortcuts'),
   onShortcutsReceived: (callback) => ipcRenderer.on('shortcuts', (event, shortcuts) => callback(shortcuts)),

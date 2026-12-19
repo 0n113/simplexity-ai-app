@@ -518,6 +518,16 @@ function closeSettings() {
 // listeners, so every click sent its IPC message twice: two tab switches, two
 // refresh loads (the first aborted), settings opened and then refocused.
 function initNavigationButtons() {
+  // Mark the tab that is showing, like the selected row of a Mac sidebar.
+  if (window.electronAPI.onActiveTab) {
+    window.electronAPI.onActiveTab((tabId) => {
+      for (const id of ['tab1', 'tab2']) {
+        const button = document.getElementById(`${id}-button`);
+        if (button) button.classList.toggle('active', id === tabId);
+      }
+    });
+  }
+
   const perplexityAIButton = document.getElementById('tab1-button');
   const secondTabButton = document.getElementById('tab2-button');
   const refreshButton = document.getElementById('refresh-button');

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, WebContentsView, Menu, MenuItem, globalShortcut, Tray, nativeImage, shell, net, Notification, clipboard, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, WebContentsView, Menu, MenuItem, globalShortcut, Tray, nativeImage, shell, net, Notification, clipboard, dialog, nativeTheme, systemPreferences } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const Store = require('electron-store');
@@ -8,6 +8,7 @@ const { isHttpUrl, isRestorableUrl } = require('./lib/urls');
 const { compareVersions } = require('./lib/version');
 const { acceleratorMatches } = require('./lib/accelerator');
 const linuxAutostart = require('./lib/linux-autostart');
+const accent = require('./lib/accent');
 
 // Take the single-instance lock before anything touches the profile. It used
 // to be requested inside whenReady(), after the settings store and the
@@ -40,6 +41,53 @@ function sendToMainWindow(channel, ...args) {
     mainWindow.webContents.send(channel, ...args);
   }
 }
+
+// Appearance. Window and view backgrounds follow the system light/dark setting,
+// so nothing flashes white under a dark interface (or the other way round)
+// before the first paint. Values match src/css/theme.css.
+const APPEARANCE = {
+  light: { window: '#E6E1E7', content: '#FFFFFF', panel: '#ECECEC' },
+  dark: { window: '#2D2B2D', content: '#1E1E1E', panel: '#1E1E1E' },
+};
+function appearance() {
+  return nativeTheme.shouldUseDarkColors ? APPEARANCE.dark : APPEARANCE.light;
+}
+
+// The desktop's accent colour as "#RRGGBB", or null to keep the stylesheet's
+// Sequoia blue.
+function systemAccentColor() {
+  try {
+    if (isMac) return accent.fromMacAccent(systemPreferences.getAccentColor());
+    if (isLinux) {
+      const configHome = process.env.XDG_CONFIG_HOME || path.join(app.getPath('home'), '.config');
+      return accent.fromKdeGlobals(fs.readFileSync(path.join(configHome, 'kdeglobals'), 'utf8'));
+    }
+  } catch {}
+  return null;
+}
+
+// Hand the accent colour to a local page (sidebar, settings, panels).
+function applyAccent(contents) {
+  if (!contents || contents.isDestroyed() || !contents.getURL().startsWith('file:')) return;
+  const color = systemAccentColor();
+  if (color) contents.insertCSS(`:root { --system-accent: ${color}; }`).catch(() => {});
+}
+
+app.on('browser-window-created', (_event, win) => {
+  win.webContents.on('did-finish-load', () => applyAccent(win.webContents));
+});
+
+nativeTheme.on('updated', () => {
+  const colors = appearance();
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (win.isDestroyed()) continue;
+    win.setBackgroundColor(win === mainWindow ? colors.window : colors.panel);
+    applyAccent(win.webContents);
+  }
+  for (const view of Object.values(views)) {
+    if (view && !view.webContents.isDestroyed()) view.setBackgroundColor(colors.content);
+  }
+});
 
 // Migrate settings from older app versions if this is a fresh install
 // Migration chain: perplexity-ai-app → simplexity-ai-app
@@ -584,7 +632,7 @@ function createWindow() {
       enableBlinkFeatures: 'PaintHolding',
       backgroundThrottling: true
     },
-    backgroundColor: '#FFFFFF',
+    backgroundColor: appearance().window,
     autoHideMenuBar: true
   });
 
@@ -661,6 +709,7 @@ function createWindow() {
   let sidebarLoadedOnce = false;
   mainWindow.webContents.on('did-finish-load', () => {
     notificationManager.updateBadge();
+    if (activeTabId) sendToMainWindow('active-tab', activeTabId);
 
     // After a sidebar renderer crash index.html reloads; keep the tabs that
     // already exist instead of redoing the whole startup sequence.
@@ -943,7 +992,7 @@ function switchView(target) {
         enableWebSQL: false,
       },
     });
-    currentView.setBackgroundColor('#FFFFFF');
+    currentView.setBackgroundColor(appearance().content);
 
     // The old no-op webRequest.onBeforeSendHeaders hook is gone: it passed
     // every single network request through the main process for nothing.
@@ -1157,6 +1206,7 @@ function switchView(target) {
 
   mainWindow.contentView.addChildView(currentView);
   adjustViewBounds();
+  sendToMainWindow('active-tab', activeTabId);
   // Switching tabs should hand the caret to the page you switched to. A new
   // view has not loaded yet, so did-finish-load covers that case instead.
   if (!currentView.webContents.isLoading()) setTimeout(focusComposer, 50);
@@ -1827,7 +1877,7 @@ function openSettingsWindow() {
       disableBlinkFeatures: 'Accelerated2dCanvas'
     },
     show: false,
-    backgroundColor: '#2b2b2b',
+    backgroundColor: appearance().panel,
     paintWhenInitiallyHidden: true
   });
 

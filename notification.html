@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <link rel="stylesheet" href="./src/css/theme.css">
   <meta charset="UTF-8">
   <title>Notification</title>
   <!-- All content arrives over IPC, so no network access is needed here. -->
@@ -17,7 +18,7 @@
     }
     
     body {
-      font-family: 'Segoe UI', Tahoma, sans-serif;
+      font-family: var(--font);
       color: #d1d5db;
       background-color: #2b2b2b;
       margin: 0;
@@ -161,7 +162,7 @@
       background-color: #33333b;
       padding: 2px 4px;
       border-radius: 3px;
-      font-family: monospace;
+      font-family: var(--font-mono);
     }
     
     .content pre {
