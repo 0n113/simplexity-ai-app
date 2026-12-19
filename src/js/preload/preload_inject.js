@@ -20,20 +20,6 @@ window.addEventListener('DOMContentLoaded', () => {
     const isLabs = window.location.hostname.includes('labs.perplexity.ai');
     const isMain = window.location.hostname.includes('perplexity.ai') && !isLabs;
 
-    const mainSelectors = [
-        'div.items-stretch.md\\:items-center.fill-mode-both.fixed.bottom-0.left-0.right-0.top-0.bg-backdrop\\/70.backdrop-blur-sm.animate-in.fade-in.ease-outExpo.duration-200',
-        'div.max-w-\\[400px\\].overflow-hidden.rounded-xl.md\\:flex.md\\:max-w-\\[960px\\].border-borderMain\\/50',
-        'relative.flex.flex-col.p-lg.md\\:w-\\[45\\%\\].md\\:p-xl',
-        'md\\:h-\\[55\\%\\].md\\:w-\\[55\\%\\]',
-        'rounded-lg.p-md.duration-300.ease-out.animate-in.fade-in.\\!p-lg.border-borderMain\\/50.ring-borderMain\\/50.divide-borderMain\\/50.dark\\:divide-borderMainDark\\/50.dark\\:ring-borderMainDark\\/50.dark\\:border-borderMainDark\\/50.bg-offset.dark\\:bg-offsetDark',
-        
-    ];
-
-    const labsSelectors = [
-        'div.flex.items-center.gap-sm'
-    ];
-
-
     // Perplexity keeps Discover, Finance, Personal CFO, Health, Academic and
     // Patents behind the top-right menu, two clicks away. A user can promote
     // any of them into its left sidebar from Settings; nothing is added unless
@@ -125,38 +111,15 @@ window.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // querySelectorAll throws a SyntaxError on a malformed selector, and this
-    // runs inside a DOMContentLoaded listener, so one bad entry took the whole
-    // script down with it -- including the MutationObserver registration below.
-    // That is why nag screens were never actually being removed. Isolate each
-    // selector so a future typo degrades instead of disabling everything.
-    function removeNagScreens(selectors) {
-        selectors.forEach((selector) => {
-            try {
-                document.querySelectorAll(selector).forEach((el) => {
-                    el.remove();
-                });
-            } catch (err) {
-                console.warn('[simplexity] skipping invalid nag-screen selector:', selector, err.message);
-            }
-        });
-    }
-
-    if (isLabs) {
-        removeNagScreens(labsSelectors);
-    } else if (isMain) {
-        removeNagScreens(mainSelectors);
+    // The nag-screen selectors that used to be removed here matched nothing on
+    // the current Perplexity markup (checked 2026-11-30); removed in T-14.
+    if (isMain) {
         syncSidebarLinks();
     }
 
 
     function runPageFixes() {
-        if (isLabs) {
-            removeNagScreens(labsSelectors);
-        } else if (isMain) {
-            removeNagScreens(mainSelectors);
-            syncSidebarLinks();
-        }
+        if (isMain) syncSidebarLinks();
     }
 
     // While Perplexity streams an answer it mutates the DOM many times per
