@@ -12,364 +12,125 @@
   <script src="./node_modules/marked/lib/marked.umd.js"></script>
   <script src="./node_modules/dompurify/dist/purify.min.js"></script>
   <style>
-    
-    * {
-      margin: 0;
-      padding: 0;
-      box-sizing: border-box;
-    }
-    
+    /* Popover (macos-masse.md "Popover"): radius 10, arrow 13×8 pointing at
+       the bell, menu-like material, larger shadow. The window is transparent
+       with a 14 px margin for the arrow and the shadow. */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; background: transparent; overflow: hidden; }
     body {
-      font-family: var(--font);
-      color: #d1d5db;
-      background-color: #1a1b1e;
-      margin: 0;
+      padding: 14px;
+      font: var(--text-body)/1.35 var(--font);
+      color: var(--label);
+      user-select: none;
+    }
+    .popover {
+      position: relative;
+      height: 100%;
       display: flex;
       flex-direction: column;
-      height: 100vh;
-      overflow: hidden;
-      font-size: 14px;
-      line-height: 1.6;
-      -webkit-font-smoothing: antialiased;
+      background: var(--window-bg);
+      border-radius: var(--radius-window);
+      box-shadow: var(--shadow-popover);
+      overflow: visible;
+      animation: pop-in var(--duration-fast) var(--ease);
     }
-    
+    @keyframes pop-in { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: none; } }
+    /* Arrow on the left edge, tip 34 px below the top (matches the main process). */
+    .popover::before {
+      content: '';
+      position: absolute;
+      left: -8px;
+      top: calc(var(--arrow-top, 34px) - 6.5px);
+      width: 0; height: 0;
+      border-top: 6.5px solid transparent;
+      border-bottom: 6.5px solid transparent;
+      border-right: 8px solid var(--window-bg);
+      filter: drop-shadow(-1px 0 0 var(--separator));
+    }
+    .inner { display: flex; flex-direction: column; height: 100%; border-radius: var(--radius-window); overflow: hidden; }
+
     .header {
       display: flex;
+      align-items: center;
       justify-content: space-between;
-      align-items: center;
-      padding: 16px 20px;
-      border-bottom: 1px solid #333;
-      background-color: #1a1b1e;
-      position: relative;
-      z-index: 10;
+      padding: 12px 14px 10px;
+      border-bottom: 1px solid var(--separator);
     }
-    
-    h2 {
-      margin: 0;
-      color: #fff;
-      font-size: 1.1rem;
-      font-weight: 600;
-      letter-spacing: -0.01em;
-    }
-    
-    .actions {
-      display: flex;
-      gap: 12px;
-      align-items: center;
-    }
-    
+    .header h2 { font-size: var(--text-headline); font-weight: var(--weight-bold); }
+    .actions { display: flex; align-items: center; gap: 8px; }
     .action-button {
-      background: rgba(255, 255, 255, 0.06);
-      border: none;
-      color: #9ca3af;
-      font-size: 0.85rem;
-      font-weight: 500;
-      cursor: pointer;
-      padding: 6px 12px;
-      border-radius: 4px;
-      transition: all 0.15s ease;
-      display: flex;
-      align-items: center;
-      gap: 6px;
+      border: none; background: none; color: var(--accent);
+      font: var(--text-body) var(--font); display: flex; align-items: center; gap: 4px;
+      padding: 2px 4px; border-radius: var(--radius-small);
     }
-    
-    .action-button:hover {
-      background: #333;
-      color: #fff;
-    }
-    
-    .close-button {
-      background: none;
-      border: none;
-      color: #9ca3af;
-      font-size: 1.2rem;
-      cursor: pointer;
-      width: 32px;
-      height: 32px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border-radius: 50%;
-      transition: all 0.15s ease;
-    }
-    
-    .close-button:hover {
-      color: #fff;
-    }
-    
-    .notifications-container {
-      flex: 1;
-      overflow-y: auto;
-      padding: 0;
-      background: #1a1b1e;
-    }
-    
-    .empty-state {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      height: 80%;
-      color: #9ca3af;
-      font-size: 0.9rem;
-      text-align: center;
-      padding: 20px;
-    }
-    
-    .empty-state-icon {
-      font-size: 3rem;
-      margin-bottom: 15px;
-      opacity: 0.5;
-    }
-    
-    .empty-state div:nth-child(2) {
-      font-weight: 600;
-      font-size: 1rem;
-      margin-bottom: 8px;
-    }
-    
+    .action-button:hover { background: var(--hover-bg); }
+    .action-button svg { width: 12px; height: 12px; }
+    .close-button { display: none; }
+
+    .list-view, .detail-view { flex: 1; overflow-y: auto; }
+    .list-view.hidden { display: none; }
+    .notifications-container { padding: 6px; }
+
     .notification-item {
-      padding: 16px 20px;
-      border-bottom: 1px solid #333;
-      cursor: pointer;
       position: relative;
-      transition: background-color 0.15s ease;
-    }
-    
-    .notification-item:hover {
-      background-color: #212225;
-    }
-    
-    .notification-item.unread {
-      background-color: rgba(48, 213, 200, 0.05);
-    }
-    
-    .notification-item.unread:hover {
-      background-color: rgba(48, 213, 200, 0.1);
-    }
-    
-    .notification-title {
-      color: #fff;
-      font-weight: 500;
-      margin-bottom: 6px;
-      font-size: 0.95rem;
-      padding-right: 80px;
-      letter-spacing: -0.01em;
-      line-height: 1.4;
-    }
-    
-    .notification-date {
-      font-size: 0.8rem;
-      color: #9ca3af;
-    }
-    
-    .unread-marker {
-      display: inline-block;
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background-color: #30D5C8;
-      margin-right: 5px;
-      box-shadow: 0 0 5px rgba(48, 213, 200, 0.5);
-    }
-    
-    .notification-actions {
-      position: absolute;
-      top: 50%;
-      right: 15px;
-      display: none;
-      gap: 5px;
-      transform: translateY(-50%);
-      animation: fadeIn 0.2s ease;
-    }
-    
-    .notification-item:hover .notification-actions {
-      display: flex;
-    }
-    
-    .item-action {
-      background: none;
-      border: none;
-      color: #9ca3af;
-      font-size: 0.85rem;
-      cursor: pointer;
-      padding: 5px 10px;
-      border-radius: 4px;
-      transition: all 0.15s ease;
-    }
-    
-    .item-action:hover {
-      background-color: #333;
-      color: #fff;
-    }
-    
-    /* Detail view styles */
-    .detail-view {
-      height: calc(100vh - 60px);
-      overflow-y: auto;
-      display: none;
-      padding: 0;
-    }
-    
-    .detail-view.active {
-      display: block;
-      animation: slideIn 0.3s ease;
-    }
-    
-    .list-view {
-      height: calc(100vh - 60px);
-      overflow-y: auto;
-      transition: transform 0.3s ease;
-    }
-    
-    .list-view.hidden {
-      display: none;
-    }
-    
-    .back-button {
-      margin: 16px 20px;
-      background: none;
-      border: none;
-      color: #9ca3af;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      cursor: pointer;
-      padding: 8px 12px;
-      border-radius: 4px;
-      font-size: 0.85rem;
-      font-weight: 500;
-      transition: all 0.15s ease;
-    }
-    
-    .back-button:hover {
-      background-color: #333;
-      color: #fff;
-      transform: translateX(-2px);
-    }
-    
-    .notification-detail {
-      padding: 0 20px 30px;
-    }
-    
-    .notification-detail h1 {
-      font-size: 1.4rem;
-      margin: 0 0 20px 0;
-      color: #fff;
-      line-height: 1.3;
-      font-weight: 600;
-      letter-spacing: -0.01em;
-    }
-    
-    .notification-detail h2 {
-      font-size: 1.2rem;
-      margin: 24px 0 16px;
-      color: #fff;
-      font-weight: 600;
-    }
-    
-    .notification-detail h3 {
-      font-size: 1.1rem;
-      margin: 20px 0 12px;
-      color: #fff;
-      font-weight: 600;
-    }
-    
-    .notification-detail p {
-      margin-bottom: 16px;
-      line-height: 1.65;
-    }
-    
-    .notification-detail img {
-      max-width: 100%;
-      border-radius: 4px;
-      margin: 16px 0;
-    }
-    
-    .notification-detail a {
-      color: #30D5C8;
-      text-decoration: none;
-      font-weight: 500;
-      transition: all 0.15s ease;
-      border-bottom: 1px dotted rgba(48, 213, 200, 0.4);
-      padding-bottom: 1px;
-    }
-    
-    .notification-detail a:hover {
-      text-decoration: underline;
-    }
-    
-    .notification-detail ul, .notification-detail ol {
-      padding-left: 20px;
-      margin: 0 0 16px 0;
-    }
-    
-    .notification-detail li {
-      margin-bottom: 8px;
-    }
-    
-    .notification-detail code {
-      background-color: #2d2d2d;
-      padding: 3px 6px;
-      border-radius: 3px;
-      font-family: var(--font-mono);
-      font-size: 0.9em;
-      color: #d1d5db;
-    }
-    
-    .notification-detail pre {
-      background-color: #2d2d2d;
-      padding: 16px;
-      border-radius: 5px;
-      overflow-x: auto;
-      margin: 16px 0;
-      border: 1px solid #333;
-    }
-    
-    .notification-detail pre code {
-      background: transparent;
-      padding: 0;
-    }
-    
-    .notification-detail blockquote {
-      border-left: 3px solid #30D5C8;
-      margin: 16px 0;
-      padding: 12px 20px;
-      color: #9ca3af;
-      background-color: #212225;
-      border-radius: 0 4px 4px 0;
-    }
-    
-    ::-webkit-scrollbar {
-      width: 6px;
-    }
-    
-    ::-webkit-scrollbar-track {
-      background: #1a1b1e;
-    }
-    
-    ::-webkit-scrollbar-thumb {
-      background: #4b5563;
+      padding: 8px 10px 8px 22px;
       border-radius: 8px;
+      cursor: default;
+      transition: background-color var(--duration-fast) var(--ease);
     }
-    
-    ::-webkit-scrollbar-thumb:hover {
-      background: #606b7d;
+    .notification-item + .notification-item { margin-top: 2px; }
+    .notification-item:hover { background: var(--hover-bg); }
+    .notification-title { font-weight: var(--weight-semibold); }
+    .notification-item:not(.unread) .notification-title { font-weight: var(--weight-regular); color: var(--label-secondary); }
+    .unread-marker {
+      position: absolute; left: 8px; top: 13px;
+      width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
     }
-    
-    /* Animations */
-    @keyframes fadeIn {
-      from { opacity: 0; }
-      to { opacity: 1; }
+    .notification-date { color: var(--label-secondary); font-size: var(--text-small); margin-top: 2px; }
+    /* Actions appear on hover in the top-right corner, without taking space. */
+    .notification-actions {
+      position: absolute; top: 7px; right: 8px;
+      display: flex; gap: 8px; padding: 1px 4px;
+      background: var(--window-bg); border-radius: var(--radius-small);
+      opacity: 0; pointer-events: none; transition: opacity var(--duration-fast) var(--ease);
     }
-    
-    @keyframes slideIn {
-      from { transform: translateX(20px); opacity: 0; }
-      to { transform: translateX(0); opacity: 1; }
+    .notification-item:hover .notification-actions { opacity: 1; pointer-events: auto; }
+    .item-action {
+      border: none; background: none; color: var(--accent);
+      font: var(--text-small) var(--font); padding: 0;
     }
+    .item-action.delete-btn { color: var(--red); }
+
+    .empty-state {
+      height: 100%;
+      flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+      color: var(--label-secondary); text-align: center; padding: 24px;
+    }
+    .empty-state > div:nth-child(2) { color: var(--label); font-weight: var(--weight-semibold); }
+    .empty-state svg path { fill: var(--label-tertiary); }
+
+    .detail-view { display: none; padding: 10px 16px 16px; }
+    .detail-view.active { display: block; }
+    .back-button {
+      border: none; background: none; color: var(--accent);
+      font: var(--text-body) var(--font); display: flex; align-items: center; gap: 4px;
+      margin-bottom: 10px; padding: 2px 0;
+    }
+    .back-button svg { width: 14px; height: 14px; }
+    .notification-detail { user-select: text; line-height: 1.5; }
+    .notification-detail h1, .notification-detail h2, .notification-detail h3 { font-size: 15px; margin: 12px 0 6px; }
+    .notification-detail p, .notification-detail ul { margin: 6px 0; }
+    .notification-detail ul { padding-left: 18px; }
+    .notification-detail a { color: var(--accent); }
+    .notification-detail hr { border: none; border-top: 1px solid var(--separator); margin: 12px 0; }
+    .notification-detail code { font-family: var(--font-mono); font-size: 12px; }
+
+    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar-thumb { background: var(--label-tertiary); border-radius: 4px; }
   </style>
 </head>
 <body>
+  <div class="popover"><div class="inner">
   <div class="header">
     <h2>Notifications</h2>
     <div class="actions">
@@ -411,6 +172,7 @@
     </div>
   </div>
 
+  </div></div>
   <script src="./src/js/renderer/notification_panel_renderer.js"></script>
 </body>
 </html>

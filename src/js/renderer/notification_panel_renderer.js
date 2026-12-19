@@ -50,12 +50,14 @@ document.addEventListener('DOMContentLoaded', () => {
       notificationItem.dataset.id = notification.id;
       
       const date = new Date(notification.receivedAt);
-      const formattedDate = new Intl.DateTimeFormat('en-US', {
-        month: 'short',
-        day: 'numeric',
-        hour: 'numeric',
-        minute: 'numeric'
-      }).format(date);
+      // Relative for recent items, like the Notification Center.
+      const minutes = Math.round((Date.now() - date.getTime()) / 60000);
+      const rtf = new Intl.RelativeTimeFormat(navigator.language, { numeric: 'auto' });
+      const formattedDate = Number.isNaN(minutes) ? ''
+        : minutes < 60 ? rtf.format(-minutes, 'minute')
+        : minutes < 60 * 24 ? rtf.format(-Math.round(minutes / 60), 'hour')
+        : minutes < 60 * 24 * 7 ? rtf.format(-Math.round(minutes / 1440), 'day')
+        : new Intl.DateTimeFormat(navigator.language, { day: 'numeric', month: 'short' }).format(date);
       
       notificationItem.innerHTML = `
         <div class="notification-title">
@@ -195,8 +197,15 @@ document.addEventListener('DOMContentLoaded', () => {
     listView.classList.remove('hidden');
   }
 
-  closeButton.addEventListener('click', () => {
-    window.notificationPanelAPI.closePanel();
+  if (closeButton) {
+    closeButton.addEventListener('click', () => {
+      window.notificationPanelAPI.closePanel();
+    });
+  }
+
+  // Esc closes the popover (it also closes when it loses focus).
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') window.notificationPanelAPI.closePanel();
   });
   
   markAllReadButton.addEventListener('click', () => {

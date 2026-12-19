@@ -475,86 +475,73 @@ class NotificationManager {
       this.closePanelWindow();
       return;
     }
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
+
+    // A popover anchored to the bell (MACOS_UX.md W6). It is a view inside the
+    // main window, not a window of its own: Wayland does not let apps place
+    // windows, so a separate popover window could not sit next to the bell.
+    // The view is transparent with a margin so the page can draw the arrow
+    // and the shadow. It closes when it loses focus or on Esc.
+    // (this.panelWindow keeps its name for the IPC handlers; it is a view.)
+    const { WebContentsView } = require('electron');
+    const MARGIN = 14;            // room for shadow and arrow
+    const WIDTH = 380;            // Notification Center width, macos-masse.md
+    const HEIGHT = 520;
+    const ARROW_FROM_TOP = 34;    // default arrow tip, inside the popover
+
+    let anchor = null;
+    try {
+      anchor = await this.mainWindow.webContents.executeJavaScript(
+        `(() => { const r = document.getElementById('notification-button').getBoundingClientRect(); return { right: r.right, cy: r.top + r.height / 2 }; })()`
+      );
+    } catch {}
+    const area = this.mainWindow.getContentBounds();
+    const anchorRight = anchor ? anchor.right : 70;
+    const anchorY = anchor ? anchor.cy : 60;
+    const height = Math.min(HEIGHT + 2 * MARGIN, area.height - 8);
+    const wanted = anchorY - MARGIN - ARROW_FROM_TOP;
+    const y = Math.max(4, Math.min(wanted, area.height - height - 4));
+
+    const view = new WebContentsView({
+      webPreferences: {
+        preload: path.join(__dirname, 'src', 'js', 'preload', 'preload_notification_panel.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+    });
+    view.setBackgroundColor('#00000000');
+    view.setBounds({ x: Math.round(anchorRight + 2), y: Math.round(y), width: WIDTH + 2 * MARGIN, height });
+    this.panelWindow = view;
+    this.mainWindow.contentView.addChildView(view);
+
+    view.webContents.on('blur', () => this.closePanelWindow());
 
     try {
-      const isFullScreen = this.mainWindow.isFullScreen();
-      
-      this.panelWindow = new BrowserWindow({
-        width: 500,
-        height: 600,
-        parent: isFullScreen ? null : this.mainWindow, // Don't set parent if in fullscreen
-        modal: false,
-        show: false,
-        frame: false,
-        resizable: true,
-        fullscreenable: false, // Prevent fullscreen capability
-        webPreferences: {
-          preload: path.join(__dirname, 'src', 'js', 'preload', 'preload_notification_panel.js'),
-          contextIsolation: true,
-          nodeIntegration: false,
-        },
-      });
-
-      if (isFullScreen) {
-        const bounds = this.mainWindow.getBounds();
-        this.panelWindow.setPosition(
-          bounds.x + bounds.width - 520, 
-          bounds.y + 80
-        );
-      }
-
-      const htmlPath = path.join(__dirname, 'notification-panel.html');
-      console.log('Loading notification panel from:', htmlPath);
-      
-      // Listen before loading: ready-to-show can fire before loadFile's
-      // promise settles, and a listener added afterwards would never run.
-      const panel = this.panelWindow;
-      panel.once('ready-to-show', () => {
-        if (panel.isDestroyed()) return;
-        panel.show();
-        panel.focus();
-      });
-
-      await panel.loadFile('notification-panel.html').catch(err => {
-        console.error('Error loading notification panel:', err);
-        throw err;
-      });
-
-      if (!panel.isDestroyed()) {
-        panel.webContents.send('notifications-list', this.notifications.items);
-      }
-
-      this.panelClosedHandler = () => {
-        this.panelWindow = null;
-        setTimeout(() => {
-          if (this.mainWindow && !this.mainWindow.isDestroyed()) {
-            this.mainWindow.focus();
-          }
-        }, 100);
-      };
-
-      this.panelWindow.once('closed', this.panelClosedHandler);
-    } catch (error) {
-      console.error('Failed to create notification panel:', error);
+      await view.webContents.loadFile('notification-panel.html');
+    } catch (err) {
+      console.error('Error loading notification panel:', err);
       this.closePanelWindow();
+      return;
     }
+    if (this.panelWindow !== view || view.webContents.isDestroyed()) return;
+    // Keep the arrow on the bell even when the popover had to move.
+    const arrowTop = Math.round(anchorY - y - MARGIN);
+    view.webContents.executeJavaScript(
+      `document.documentElement.style.setProperty('--arrow-top', '${arrowTop}px'); true`
+    ).catch(() => {});
+    view.webContents.send('notifications-list', this.notifications.items);
+    view.webContents.focus();
   }
 
   closePanelWindow() {
-    if (this.panelWindow && !this.panelWindow.isDestroyed()) {
-      this.panelWindow.hide();
-      
-      setTimeout(() => {
-        if (this.panelWindow && !this.panelWindow.isDestroyed()) {
-          this.panelWindow.close();
-          this.panelWindow = null;
-        }
-        
-        if (this.mainWindow && !this.mainWindow.isDestroyed()) {
-          this.mainWindow.focus();
-        }
-      }, 50);
+    const view = this.panelWindow;
+    if (!view) return;
+    this.panelWindow = null;
+    if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+      try { this.mainWindow.contentView.removeChildView(view); } catch {}
     }
+    if (!view.webContents.isDestroyed()) view.webContents.close();
   }
 
   getNotificationById(id) {
