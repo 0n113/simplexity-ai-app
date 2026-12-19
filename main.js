@@ -11,6 +11,7 @@ const linuxAutostart = require('./lib/linux-autostart');
 const accent = require('./lib/accent');
 const shortcutFormat = require('./lib/shortcut-format');
 const i18n = require('./lib/i18n');
+const { readLinuxSelection } = require('./lib/selection');
 
 // UI language: the first supported language in the system's preference list.
 let uiLanguage = null;
@@ -500,36 +501,11 @@ function handleWindowShortcut(event, input) {
   return false;
 }
 
-/**
- * Gets selected text directly from X11 selections
- * Uses xclip to access both primary (mouse) and clipboard selections
- * @returns {Promise<string>} The selected text or empty string if no selection
- */
-function getX11SelectionText() {
-  return new Promise((resolve) => {
-    const { exec } = require('child_process');
-    
-    // Try primary selection first (mouse selection)
-    exec('xclip -o -selection primary 2>/dev/null', { timeout: 1000 }, (primaryError, primaryText) => {
-      if (!primaryError && primaryText && primaryText.trim()) {
-        console.log('Got text from primary selection');
-        resolve(primaryText.trim());
-      } else {
-        // Fall back to clipboard selection
-        exec('xclip -o -selection clipboard 2>/dev/null', { timeout: 1000 }, (clipboardError, clipboardText) => {
-          if (!clipboardError && clipboardText && clipboardText.trim()) {
-            console.log('Got text from clipboard selection');
-            resolve(clipboardText.trim());
-          } else {
-            // Last resort: Use the existing clipboard content
-            const clipboardContent = clipboard.readText().trim();
-            console.log('Using clipboard content as fallback', clipboardContent ? 'has content' : 'is empty');
-            resolve(clipboardContent);
-          }
-        });
-      }
-    });
-  });
+// Selected text from another app: wl-paste on Wayland, xclip on X11, then
+// whatever is on the clipboard (lib/selection.js).
+async function getX11SelectionText() {
+  const text = await readLinuxSelection();
+  return text || clipboard.readText().trim();
 }
 
 function showPrefixSearchWindow() {
@@ -540,7 +516,7 @@ function showPrefixSearchWindow() {
       if (!selectedText) {
         const notification = new Notification({
           title: 'No text selected',
-          body: 'Please select text before searching or install xclip: sudo pacman -S xclip'
+          body: 'Please select text before searching. On Linux this needs wl-clipboard (Wayland) or xclip (X11).'
         });
         notification.show();
         

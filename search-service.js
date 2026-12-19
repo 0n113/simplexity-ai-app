@@ -25,11 +25,15 @@ class SearchService {
    * and notify user if they're missing
    */
   checkLinuxDependencies() {
-    exec('which xclip', (clipError, clipStdout) => {
-      if (clipError || !clipStdout) {
+    // Wayland needs wl-paste (wl-clipboard), X11 needs xclip. Warn only if
+    // the one this session needs is missing.
+    const tool = process.env.WAYLAND_DISPLAY ? 'wl-paste' : 'xclip';
+    const pkg = process.env.WAYLAND_DISPLAY ? 'wl-clipboard' : 'xclip';
+    execFile('which', [tool], (err, stdout) => {
+      if (err || !stdout) {
         setTimeout(() => {
-          this.showNotification('Linux Dependency Missing', 
-            'Please install xclip: sudo pacman -S xclip');
+          this.showNotification('Missing helper for Quick Search',
+            `Quick Search reads the selected text with ${tool}. Install the package "${pkg}".`);
         }, 3000);
       }
     });
@@ -113,38 +117,17 @@ class SearchService {
   }
 
   //Get selected text directly from X11 selection
-  getX11Selection() {
-    return new Promise((resolve) => {
-
-      exec('xclip -o -selection primary', { timeout: 1000 }, (primaryError, primaryText) => {
-        if (!primaryError && primaryText && primaryText.trim()) {
-          console.log('Got text from primary selection');
-          resolve(primaryText.trim());
-        } else {
-          exec('xclip -o -selection clipboard', { timeout: 1000 }, (clipboardError, clipboardText) => {
-            if (!clipboardError && clipboardText && clipboardText.trim()) {
-              console.log('Got text from clipboard selection');
-              resolve(clipboardText.trim());
-            } else {
-            
-              this.simulateCtrlC().then(() => {
-              
-                setTimeout(() => {
-                  const clipText = clipboard.readText().trim();
-                  console.log('After Ctrl+C simulation, got text:', clipText ? 'yes' : 'no');
-                  resolve(clipText);
-                }, 800);
-              });
-            }
-          });
-        }
-      });
-    });
+  // wl-paste on Wayland, xclip on X11 (lib/selection.js); if neither finds
+  // anything, simulate Ctrl+C and read the clipboard.
+  async getX11Selection() {
+    const { readLinuxSelection } = require('./lib/selection');
+    const text = await readLinuxSelection();
+    if (text) return text;
+    await this.simulateCtrlC();
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    return clipboard.readText().trim();
   }
 
-  /**
-   * Uses multiple approaches in sequence to maximize chances of success
-   */
   simulateCtrlC() {
     return new Promise((resolve) => {
 
