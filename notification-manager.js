@@ -340,13 +340,17 @@ class NotificationManager {
       const htmlContent = marked.parse(notification.content);
   
       this.notificationWindow = new BrowserWindow({
-        width: 500,
-        height: 400,
+        width: 500 + 28,
+        height: 420 + 28,
         parent: this.mainWindow,
         modal: false,
         show: false,
         frame: false,
-        resizable: true,
+        transparent: true,
+        backgroundColor: '#00000000',
+        skipTaskbar: true,
+        center: true,
+        resizable: false,
         webPreferences: {
           preload: path.join(__dirname, 'src', 'js', 'preload', 'preload_notification.js'),
           contextIsolation: true,

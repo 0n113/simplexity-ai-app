@@ -560,14 +560,18 @@ function createPrefixSearchWindow(selectedText) {
   if (!prefixSearchWindow || prefixSearchWindow.isDestroyed()) {
     const windowPosition = calculatePrefixWindowPosition();
     
+    // A floating, Spotlight-like panel. Transparent so the page can draw the
+    // rounded corners and the shadow. On Wayland the compositor decides where
+    // it goes (usually centred); elsewhere it opens over the main window.
     prefixSearchWindow = new BrowserWindow({
-      width: 560,
-      height: 420,
-      x: windowPosition.x,
-      y: windowPosition.y,
+      width: 460 + 28,
+      height: 360 + 28,
+      ...(isLinux && process.env.WAYLAND_DISPLAY ? { center: true } : { x: windowPosition.x, y: windowPosition.y }),
       frame: false,
       resizable: false,
-      transparent: false,
+      transparent: true,
+      backgroundColor: '#00000000',
+      skipTaskbar: true,
       alwaysOnTop: true,
       show: false,
       webPreferences: {
@@ -581,7 +585,7 @@ function createPrefixSearchWindow(selectedText) {
       }
     });
     
-    prefixSearchWindow.loadFile('prefix-search.html', { cache: false });
+    prefixSearchWindow.loadFile('prefix-search.html').catch((err) => console.error('Prefix search window failed to load:', err));
     
     prefixSearchWindow.once('ready-to-show', () => {
       prefixSearchWindow.webContents.send('set-selected-text', selectedText);
@@ -1692,7 +1696,7 @@ function showUpdateWindow(latestVersion) {
     },
   });
 
-  updateWindow.loadFile('update.html');
+  updateWindow.loadFile('update.html').catch((err) => console.error('Update window failed to load:', err));
 
   updateWindow.once('ready-to-show', () => {
     updateWindow.webContents.send('latest-version', latestVersion);
